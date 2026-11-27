@@ -60,7 +60,7 @@ function reminderSubject(weekId: string) {
   return `Mooberball Week of ${weekId.slice(5, 7)}-${weekId.slice(8, 10)}-${weekId.slice(0, 4)}, Lock In Your Picks!`;
 }
 
-function reminderHtml(unsubscribe: string) {
+function reminderHtml(unsubscribe: string, copy = "Don’t forget to lock in your picks for this week.") {
   return `<!doctype html>
 <html>
   <body style="margin:0;background:#050505;color:#ffffff;font-family:Arial,Helvetica,sans-serif;">
@@ -69,7 +69,7 @@ function reminderHtml(unsubscribe: string) {
         <img src="${SITE_URL}/mooberball-logo.png" width="180" alt="Mooberball" style="display:block;width:180px;max-width:70%;height:auto;margin:0 0 26px;">
         <p style="margin:0 0 8px;color:#ffca05;font-size:13px;font-weight:900;letter-spacing:.15em;text-transform:uppercase;">Welcome to Mooberball</p>
         <h1 style="margin:0 0 18px;color:#ffca05;font-size:36px;line-height:1.1;text-transform:uppercase;">Howdy Moober!</h1>
-        <p style="margin:0 0 24px;color:#e2e2e2;font-size:19px;line-height:1.6;">Don’t forget to lock in your picks for this week.</p>
+        <p style="margin:0 0 24px;color:#e2e2e2;font-size:19px;line-height:1.6;">${copy}</p>
         <a href="${SITE_URL}/" style="display:inline-block;padding:14px 20px;border-radius:9px;background:#ffca05;color:#151515;font-size:16px;font-weight:800;text-decoration:none;">Lock in your picks</a>
         <p style="margin:24px 0 0;color:#999999;font-size:12px;line-height:1.5;">Picks lock Monday at 6:00 a.m. Eastern Time.</p>
         ${unsubscribeFooter(unsubscribe)}
@@ -168,6 +168,12 @@ export async function GET(request: Request) {
 
   const weekId = nextMonday(parts);
   if (!hasScheduledPlay(weekId)) return Response.json({ skipped: true, reason: "Season break" });
+  const specialCopy = weekId === STUFF_A_BUS_WEEK
+    ? "Don't forget to lock in your picks for this special Stuff-A-Bus week!"
+    : undefined;
+  const picksText = specialCopy
+    ? `${specialCopy}\n\nLock in your picks`
+    : "Don’t forget to lock in your picks for this week";
   const [usersResult, completeResult, visibleResult] = await Promise.allSettled([
     loadUsers(supabaseSecret),
     loadIds(
@@ -264,8 +270,8 @@ export async function GET(request: Request) {
           from,
           to: [recipient.email],
           subject: reminderSubject(weekId),
-          html: reminderHtml(unsubscribeUrl(recipient.id)),
-          text: `Howdy Moober! Don’t forget to lock in your picks for this week: ${SITE_URL}/\n\nPicks lock Monday at 6:00 a.m. Eastern Time.\n\nUnsubscribe from all Mooberball emails: ${unsubscribeUrl(recipient.id)}`,
+          html: reminderHtml(unsubscribeUrl(recipient.id), specialCopy),
+          text: `Howdy Moober! ${picksText}: ${SITE_URL}/\n\nPicks lock Monday at 6:00 a.m. Eastern Time.\n\nUnsubscribe from all Mooberball emails: ${unsubscribeUrl(recipient.id)}`,
           headers: unsubscribeHeaders(recipient.id),
         })),
       ),
