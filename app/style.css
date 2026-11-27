@@ -18,6 +18,56 @@ body {
     #050505;
   min-height: 100vh;
 }
+body:has(.christmas-lights) {
+  background:
+    radial-gradient(ellipse 55% 360px at 0 90px, #16352488, transparent),
+    radial-gradient(ellipse 55% 360px at 100% 90px, #53222788, transparent),
+    radial-gradient(circle at 50% -20%, #3b2d00 0, #111 28%, #050505 58%),
+    #050505;
+}
+.christmas-lights {
+  display: flex;
+  justify-content: center;
+  height: 36px;
+  background: #080e0a;
+  pointer-events: none;
+}
+.christmas-lights-strand {
+  display: flex;
+  justify-content: space-evenly;
+  width: min(25%, 265px);
+  height: 15px;
+  border-bottom: 2px solid #3e6b50;
+  border-radius: 0 0 50% 50%;
+}
+.christmas-lights-strand > span {
+  position: relative;
+  width: 9px;
+  height: 13px;
+  margin-top: 11px;
+  color: #ff636f;
+  border-radius: 35% 35% 50% 50%;
+  background: radial-gradient(circle at 35% 35%, #fff9 0, transparent 45%), currentColor;
+  box-shadow: 0 0 9px currentColor;
+}
+.christmas-lights-strand > span::before {
+  content: "";
+  position: absolute;
+  inset: -3px 1px auto;
+  height: 4px;
+  border-radius: 2px 2px 0 0;
+  background: #47745a;
+}
+.christmas-lights-strand > span:first-child,
+.christmas-lights-strand > span:last-child { margin-top: 8px; }
+.christmas-lights-strand > span:nth-child(2) { color: #ffd270; }
+.christmas-lights-strand > span:nth-child(3) { color: #6fe2a1; }
+.christmas-lights-strand > span:nth-child(4) { color: #83bdff; }
+.christmas-lights-strand > span:nth-child(5) { color: #fff0ca; }
+@media (max-width: 600px) {
+  .christmas-lights-strand { width: 50%; }
+  .christmas-lights-strand:nth-child(n + 3) { display: none; }
+}
 header {
   display: flex;
   justify-content: space-between;

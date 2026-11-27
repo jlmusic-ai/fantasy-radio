@@ -1,4 +1,4 @@
-import { STUFF_A_BUS_PICK_OPEN, STUFF_A_BUS_WEEK } from "../lib/game";
+import { STUFF_A_BUS_END, STUFF_A_BUS_PICK_OPEN, STUFF_A_BUS_WEEK } from "../lib/game";
 import { emailDatabase } from "../lib/email-unsubscribe";
 import { loadSeasonPodium, type PodiumEntry } from "../lib/season-results";
 
@@ -22,7 +22,7 @@ export default async function SeasonAnnouncements() {
   }
   const champions = podium.filter((entry) => entry.place === 1);
   const busWinners = busResults.filter((entry) => entry.distance === busResults[0]?.distance);
-  const showSpecial = now < new Date("2026-12-05T05:00:00Z") &&
+  const showSpecial = now < new Date(STUFF_A_BUS_END) &&
     (champions.length > 0 || now >= new Date(STUFF_A_BUS_PICK_OPEN));
 
   if (!champions.length && !showSpecial && !busWinners.length) return null;

@@ -2,6 +2,7 @@ import "./style.css";
 import Image from "next/image";
 import { commissioner } from "../lib/server";
 import { logOut } from "./auth/actions";
+import ChristmasLights from "./christmas-lights";
 export const metadata = {
   title: "Mooberball",
   description: "A fan-made Mikey and Bob fantasy game",
@@ -16,6 +17,7 @@ export default async function Layout({
   return (
     <html lang="en">
       <body>
+        <ChristmasLights serverTime={Date.now()} />
         <header>
           <a href="/" className="brand" aria-label="Mooberball home">
             <Image
