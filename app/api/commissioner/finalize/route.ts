@@ -19,7 +19,7 @@ export async function POST(request: Request) {
     body.early ? "finalize_week_scores_early" : "finalize_week_scores",
     { p_week: body.week },
   );
-  if (error) return Response.json({ error: error.message }, { status: 400 });
+  if (error) return Response.json({ error: error.message.replace("Stuff a Bus", "Stuff-A-Bus") }, { status: 400 });
 
   try {
     const emailed = await dispatchWeekResults(body.week);

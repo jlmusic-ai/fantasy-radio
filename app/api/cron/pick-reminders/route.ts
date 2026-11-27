@@ -53,7 +53,7 @@ function seasonWeekNumber(weekId: string) {
 }
 
 function reminderSubject(weekId: string) {
-  if (weekId === STUFF_A_BUS_WEEK) return "Mooberball Stuff a Bus: Lock In Your Picks!";
+  if (weekId === STUFF_A_BUS_WEEK) return "Mooberball Stuff-A-Bus: Lock In Your Picks!";
   if (weekId >= FIRST_SEASON_START && weekId <= FIRST_SEASON_END) {
     return `Mooberball Week ${seasonWeekNumber(weekId)}, Lock In Your Picks!`;
   }

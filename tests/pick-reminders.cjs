@@ -67,7 +67,7 @@ async function run(options={}){
  r=await run({instant:'2026-10-25T17:15:00Z'});assert(r.requestedWeeks.every(x=>x==='eq.2026-10-26'));
  r=await run({instant:'2026-11-01T17:15:00Z'});assert.equal(r.body.skipped,true);assert.equal(r.sends.length,0);
  r=await run({instant:'2026-11-22T18:15:00Z'});assert.equal(r.body.skipped,true);assert.equal(r.sends.length,0);
- r=await run({instant:'2026-11-29T18:15:00Z'});assert.match(r.sends[0].subject,/Stuff a Bus/);
+ r=await run({instant:'2026-11-29T18:15:00Z'});assert.match(r.sends[0].subject,/Stuff-A-Bus/);
  assert(r.requestedWeeks.every(x=>x==='eq.2026-11-30'));
  r=await run({instant:'2026-12-06T18:15:00Z'});assert.equal(r.body.skipped,true);assert.equal(r.sends.length,0);
  console.log('PASS: submitted/hidden/opted-out accounts excluded, pre-send recheck, fail-closed errors, duplicate protection, pagination, batching, and DST target week. No real emails sent.');

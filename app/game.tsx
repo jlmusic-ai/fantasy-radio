@@ -240,7 +240,7 @@ export default function Game() {
           const metadata = allTopics.find((category) => category.id === topic.category_id);
           return {
             id: topic.category_id,
-            name: topic.topic_name,
+            name: w === STUFF_A_BUS_WEEK && topic.scoring_type === "closest_guess" ? STUFF_A_BUS_TOPIC : topic.topic_name,
             scoring_type: topic.scoring_type,
             lineup_subtitle: metadata && metadata.name === topic.topic_name ? metadata.lineup_subtitle : "",
             display_order: metadata?.display_order ?? index,
@@ -256,7 +256,9 @@ export default function Game() {
     leaderboardFinalizedRef.current = Boolean(scoreFinalization.data?.scores_finalized_at);
     setLeaderboardFinalized(leaderboardFinalizedRef.current);
     if (!scoreTopics.error) setLeaderboardTopics((scoreTopics.data || []).map((topic, index) => ({
-      id: topic.category_id, name: topic.topic_name, scoring_type: topic.scoring_type,
+      id: topic.category_id,
+      name: scoreWeek === STUFF_A_BUS_WEEK && topic.scoring_type === "closest_guess" ? STUFF_A_BUS_TOPIC : topic.topic_name,
+      scoring_type: topic.scoring_type,
       lineup_subtitle: "", display_order: index,
     })) as Category[]);
     lockedRef.current = isLocked;
@@ -552,7 +554,7 @@ export default function Game() {
     const data = await response.json();
     setMessage(
       response.ok
-        ? stuffABus ? "Lineup and Stuff a Bus guess saved successfully." : "Lineup and birthday guess saved successfully."
+        ? stuffABus ? "Lineup and Stuff-A-Bus guess saved successfully." : "Lineup and birthday guess saved successfully."
         : data.error || "Unable to save",
     );
     if (response.ok) {
@@ -583,7 +585,7 @@ export default function Game() {
       >
         <strong>
           {bonusFinalized
-            ? stuffABus ? "This week’s scores are final, including the Stuff a Bus bonus." : "This week’s scores are final, including the birthday bonus."
+            ? stuffABus ? "This week’s scores are final, including the Stuff-A-Bus bonus." : "This week’s scores are final, including the birthday bonus."
             : dailyScoringComplete
             ? "Today’s scoring is complete."
             : "Today’s scoring has not yet been completed."}
@@ -627,11 +629,11 @@ export default function Game() {
       ) : tab === "picks" && seasonBreak ? (
         <div className="panel">
           <h2>Season break</h2>
-          {week < STUFF_A_BUS_WEEK ? <p>Stuff a Bus picks open Friday, Nov. 27 at 5 p.m. Eastern.</p> : <p>Picks will reopen when the next season is scheduled.</p>}
+          {week < STUFF_A_BUS_WEEK ? <p>Stuff-A-Bus picks open Friday, Nov. 27 at 5 p.m. Eastern.</p> : <p>Picks will reopen when the next season is scheduled.</p>}
         </div>
       ) : tab === "picks" ? (
         <div className="panel">
-          <h2>{stuffABus ? "Stuff a Bus lineup" : "Weekly lineup"}</h2>
+          <h2>{stuffABus ? "Stuff-A-Bus lineup" : "Weekly lineup"}</h2>
           {!user && (
             <p>
               <a href="/signup">Create an account</a> or{" "}
@@ -718,7 +720,7 @@ export default function Game() {
                 {bonusFinalized
                   ? `${birthdayActual} ${stuffABus ? "buses filled" : "occurrences"} · ${bonus} bonus points earned`
                   : stuffABus
-                    ? "Enter one prediction for the total number of buses filled during the entire Nov. 30–Dec. 4 toy drive. Closest guess wins the Stuff a Bus challenge."
+                    ? "Enter one prediction for the total number of buses filled during the entire Nov. 30–Dec. 4 toy drive. Closest guess wins the Stuff-A-Bus challenge."
                     : "Bonus points are awarded after the commissioner finalizes this week’s scores."}
               </p>
               <label>
@@ -915,7 +917,7 @@ export default function Game() {
                     })}
                     {weeklyBreakdown.frozen?.filter((line) => line.scoring_type === "closest_guess").map((line) => (
                       <div className="weekly-breakdown-row" key={line.category_id}>
-                        <strong>Bonus: {line.topic_name}</strong><span>Guess: {line.guess}</span>
+                        <strong>Bonus: {leaderboardWeek === STUFF_A_BUS_WEEK ? STUFF_A_BUS_TOPIC : line.topic_name}</strong><span>Guess: {line.guess}</span>
                         <span>{line.occurrences}</span><strong>{line.earned}</strong>
                       </div>
                     ))}

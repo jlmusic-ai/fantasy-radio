@@ -4,7 +4,7 @@ export const FIRST_SEASON_END = "2026-11-20";
 export const FIRST_SEASON_FINALE = "2026-11-16";
 export const BREAK_WEEK = "2026-11-23";
 export const STUFF_A_BUS_WEEK = "2026-11-30";
-export const STUFF_A_BUS_TOPIC = "Stuff a Bus: Buses Stuffed";
+export const STUFF_A_BUS_TOPIC = "Stuff-A-Bus: Buses Stuffed";
 export const STUFF_A_BUS_PICK_OPEN = "2026-11-27T22:00:00Z";
 export const STUFF_A_BUS_END = "2026-12-05T05:00:00Z";
 

@@ -38,7 +38,7 @@ export default function ScoreThisWeek() {
   const stuffABus = week === STUFF_A_BUS_WEEK;
   const seasonFinale = week === FIRST_SEASON_FINALE;
   const seasonBreak = !hasScheduledPlay(week);
-  const bonusLabel = stuffABus ? "Stuff a Bus bonus" : "birthday bonus";
+  const bonusLabel = stuffABus ? "Stuff-A-Bus bonus" : "birthday bonus";
   const [busTotal, setBusTotal] = useState<number | null>(null);
   const [busDraft, setBusDraft] = useState("");
   const easternDay = new Intl.DateTimeFormat("sv-SE", {
@@ -276,7 +276,7 @@ export default function ScoreThisWeek() {
   async function finalizeScores(early = false) {
     if (!(early ? canCloseEarly : canFinalize) || finalized || busy || mutationPending.current || hasUnsavedTotals || needsBusTotal) return;
     const warning = seasonFinale
-      ? "Finalize Week 7 and Season One? This freezes the scores, announces the season champion, and sends the season recap email. Stuff a Bus picks open Friday, Nov. 27 at 5 p.m. Eastern."
+      ? "Finalize Week 7 and Season One? This freezes the scores, announces the season champion, and sends the season recap email. Stuff-A-Bus picks open Friday, Nov. 27 at 5 p.m. Eastern."
       : `${early ? "Close this broadcast week early" : "Finalize this week’s scores"} and award the ${bonusLabel}? You won’t be able to edit these totals afterward.`;
     if (!window.confirm(warning)) return;
     setFinalizing(true);
@@ -311,7 +311,7 @@ export default function ScoreThisWeek() {
   }
 
   if (seasonBreak) {
-    return <section className="panel"><h1>Season break</h1>{week < STUFF_A_BUS_WEEK ? <p>Scoring resumes with Stuff a Bus the week of Nov. 30.</p> : <p>Scoring will resume when the next season is scheduled.</p>}</section>;
+    return <section className="panel"><h1>Season break</h1>{week < STUFF_A_BUS_WEEK ? <p>Scoring resumes with Stuff-A-Bus the week of Nov. 30.</p> : <p>Scoring will resume when the next season is scheduled.</p>}</section>;
   }
 
   return (
@@ -447,7 +447,7 @@ export default function ScoreThisWeek() {
       ))}
       {stuffABus && (
         <section className="panel">
-          <h2>Stuff a Bus · official weekly total</h2>
+          <h2>Stuff-A-Bus · official weekly total</h2>
           <p className="muted">Once the toy drive ends on Friday, enter the total number of buses filled across the whole week.</p>
           <label htmlFor="bus-total">Total buses filled</label>
           <input id="bus-total" type="number" min="0" max="500" step="1" value={busDraft}
@@ -484,7 +484,7 @@ export default function ScoreThisWeek() {
           </div>
         )}
         {!canFinalize && !finalized && (
-          <p className="muted">Normal finalization is available Friday at 5:00 p.m. Eastern. Early closing freezes this week’s scores now. {seasonFinale && "Stuff a Bus picks open Friday, Nov. 27 at 5 p.m. Eastern."}</p>
+          <p className="muted">Normal finalization is available Friday at 5:00 p.m. Eastern. Early closing freezes this week’s scores now. {seasonFinale && "Stuff-A-Bus picks open Friday, Nov. 27 at 5 p.m. Eastern."}</p>
         )}
         {hasUnsavedTotals && !finalized && <p className="muted">Save your edited occurrence totals before closing the week.</p>}
       </section>

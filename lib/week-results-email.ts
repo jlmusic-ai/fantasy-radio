@@ -40,8 +40,8 @@ function weekLabel(week: string) {
 }
 
 const recap = "That’s a wrap on the first season of Mooberball! This has been a super fun seven weeks! Thanks for playing along and making our first season such a good time.";
-const upcomingTitle = "Up next: Stuff a Bus · Nov. 30–Dec. 4";
-const upcoming = "With Season One over, we’re taking a week off. For the Stuff a Bus special season, you'll make your regular picks and give one guess for how many buses will get filled with toys! The closer you are to the number, the more bonus points you get that week. Works the same as Bob's birthday wishes!";
+const upcomingTitle = "Up next: Stuff-A-Bus · Nov. 30–Dec. 4";
+const upcoming = "With Season One over, we’re taking a week off. For the Stuff-A-Bus special season, you'll make your regular picks and give one guess for how many buses will get filled with toys! The closer you are to the number, the more bonus points you get that week. Works the same as Bob's birthday wishes!";
 const medals = ["🏆", "🥈", "🥉"];
 const points = (score: number) => new Intl.NumberFormat("en-US").format(score);
 

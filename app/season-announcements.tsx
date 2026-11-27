@@ -14,7 +14,7 @@ export default async function SeasonAnnouncements() {
     podium = await loadSeasonPodium(secret);
     if (now >= new Date("2026-12-04T05:00:00Z")) {
       const response = await emailDatabase("/rest/v1/stuff_a_bus_results?select=username,guess,buses,distance&order=distance.asc,username.asc&limit=1000", secret);
-      if (!response.ok) throw new Error("Unable to load Stuff a Bus standings");
+      if (!response.ok) throw new Error("Unable to load Stuff-A-Bus standings");
       busResults = await response.json();
     }
   } catch (error) {
@@ -37,15 +37,15 @@ export default async function SeasonAnnouncements() {
       )}
       {busWinners.length > 0 ? (
         <>
-          <h2>Stuff a Bus {busWinners.length === 1 ? "winner" : "co-winners"}</h2>
+          <h2>Stuff-A-Bus {busWinners.length === 1 ? "winner" : "co-winners"}</h2>
           <p>Mikey and Bob filled <strong>{busWinners[0].buses} {busWinners[0].buses === 1 ? "bus" : "buses"}</strong> with toys for Toys for Tots.</p>
           <p>Closest {busWinners.length === 1 ? "guess" : "guesses"}: {busWinners.map(({ username, guess }) => `${username} (${guess})`).join(", ")}.</p>
-          <p><a href="/stuff-a-bus">See the Stuff a Bus standings</a></p>
+          <p><a href="/stuff-a-bus">See the Stuff-A-Bus standings</a></p>
         </>
       ) : showSpecial && (
         <>
-          <h2><a href="/stuff-a-bus">Stuff a Bus · Nov. 30–Dec. 4</a></h2>
-          <p>Make your regular picks and enter one guess for how many buses Mikey and Bob will fill with toys for Toys for Tots. Closest guess wins the Stuff a Bus challenge.</p>
+          <h2><a href="/stuff-a-bus">Stuff-A-Bus · Nov. 30–Dec. 4</a></h2>
+          <p>Make your regular picks and enter one guess for how many total buses will get stuffed this year!</p>
           {now < new Date(STUFF_A_BUS_PICK_OPEN) && <p className="muted">Picks open Friday, Nov. 27 at 5 p.m. Eastern.</p>}
           {now >= new Date(STUFF_A_BUS_PICK_OPEN) && now < new Date(`${STUFF_A_BUS_WEEK}T11:00:00Z`) && (
             <p className="muted">Picks lock Monday, Nov. 30 at 6 a.m. Eastern.</p>

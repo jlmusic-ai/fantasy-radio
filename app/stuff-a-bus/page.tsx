@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { STUFF_A_BUS_PICK_OPEN, STUFF_A_BUS_WEEK } from "../../lib/game";
 import { serverClient } from "../../lib/server";
 
-export const metadata = { title: "Stuff a Bus · Mooberball" };
+export const metadata = { title: "Stuff-A-Bus · Mooberball" };
 
 export default async function StuffABusPage() {
   const db = await serverClient();
@@ -24,10 +24,10 @@ export default async function StuffABusPage() {
   const showResults = finalized && total != null;
   return (
     <div className="panel">
-      <h1>Stuff a Bus</h1>
+      <h1>Stuff-A-Bus</h1>
       <p>November 30–December 4, 2026</p>
       <p>Guess how many buses Mikey and Bob will fill with toys for Toys for Tots. The closest guess wins. Equally close guesses share the win.</p>
-      {loadFailed ? <p role="alert">Stuff a Bus results are temporarily unavailable.</p>
+      {loadFailed ? <p role="alert">Stuff-A-Bus results are temporarily unavailable.</p>
         : showResults ? <StuffABusResults db={db} total={total} />
         : picking ? <p><Link href="/">Submit your lineup and prediction</Link></p>
         : today < Date.parse(STUFF_A_BUS_PICK_OPEN)
@@ -42,7 +42,7 @@ async function StuffABusResults({ db, total }: { db: Awaited<ReturnType<typeof s
   for (let offset = 0; ; offset += 500) {
     const { data, error } = await db.from("stuff_a_bus_results").select("user_id,username,guess,distance")
       .order("distance").order("username").order("user_id").range(offset, offset + 499);
-    if (error) return <p role="alert">Unable to load Stuff a Bus results.</p>;
+    if (error) return <p role="alert">Unable to load Stuff-A-Bus results.</p>;
     eligible.push(...data);
     if (data.length < 500) break;
   }

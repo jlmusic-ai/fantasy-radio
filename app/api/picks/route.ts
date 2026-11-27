@@ -14,7 +14,7 @@ export async function POST(req: Request) {
     }
     if (!hasScheduledPlay(week)) throw new Error("No picks are scheduled for this week");
     if (!Number.isInteger(birthday_guess) || birthday_guess < 0 || birthday_guess > 500) {
-      const topic = week === STUFF_A_BUS_WEEK ? "Stuff a Bus" : "birthday-wishes";
+      const topic = week === STUFF_A_BUS_WEEK ? "Stuff-A-Bus" : "birthday-wishes";
       throw new Error(`Enter a ${topic} guess between 0 and 500`);
     }
     const { data: cats, error: categoryError } = await db.from("categories")

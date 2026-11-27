@@ -120,7 +120,7 @@ export default function ScoringLog({ currentWeek }: { currentWeek: string }) {
         );
       })}
       {!loading && !error && selectedWeek === STUFF_A_BUS_WEEK && busTotal !== null && (
-        <p><strong>Stuff a Bus final total</strong> · {busTotal} {busTotal === 1 ? "bus" : "buses"} stuffed</p>
+        <p><strong>Stuff-A-Bus final total</strong> · {busTotal} {busTotal === 1 ? "bus" : "buses"} stuffed</p>
       )}
       {selectedDays.length > 0 && selectedWeek !== STUFF_A_BUS_WEEK && (
         <p className="muted scoring-history-note">Birthday bonus points are awarded when the week is finalized.</p>
