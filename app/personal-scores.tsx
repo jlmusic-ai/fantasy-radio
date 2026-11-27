@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { browserClient } from "../lib/supabase";
-import { calendarScoreWeek, defaultLockAt, FIRST_SEASON_START, FIRST_SEASON_END, formatDate } from "../lib/game";
+import { calendarScoreWeek, defaultLockAt, FIRST_SEASON_START, FIRST_SEASON_END, formatDate, STUFF_A_BUS_WEEK } from "../lib/game";
 import ShareScore from "./share-score";
 import SeasonTrophy from "./season-trophy";
 
@@ -67,6 +67,8 @@ export default function PersonalScores({ userId, revision, seasonRank, seasonPla
   }, [userId, week, revision]);
 
   const current = card?.week === week && card.userId === userId ? card : null;
+  const bonusName = week === STUFF_A_BUS_WEEK ? "Bus bonus" : "Birthday bonus";
+  const bonusStatus = current?.finalized ? `${current.bonus} ${bonusName.toLowerCase()}` : `${bonusName} pending`;
   const locked = Date.now() >= new Date(defaultLockAt(week)).getTime();
   const playerCount = current?.players ?? 0;
   const weeklyRank = current?.rank ? `${current.tied || (current.score === 0 && playerCount > 1) ? "Tied for " : ""}#${current.rank} of ${playerCount}` : "No submitted lineup";
@@ -82,10 +84,10 @@ export default function PersonalScores({ userId, revision, seasonRank, seasonPla
         <div className="rank-row"><span>Season rank:</span><span className={seasonRank > 0 && seasonRank <= 3 ? `rank-highlight rank-highlight-${seasonRank}` : undefined}>
           {seasonRank > 0 && seasonRank <= 3 && <SeasonTrophy rank={seasonRank} />}{seasonRankText}</span></div>
       </div>
-      <div className="muted">{current.lineup} lineup points · {current.finalized ? `${current.bonus} birthday bonus` : "Birthday bonus pending"}</div>
+      <div className="muted">{current.lineup} lineup points · {bonusStatus}</div>
       <div className="muted">Week beginning {formatDate(week)}</div>
       <div className="muted">{current.finalized ? "Final score · This card stays here through Saturday night." : "Points update after each day’s scoring is complete."}</div>
-      {current.submitted && locked && !error && <ShareScore card={{ ...current, weeklyRank, seasonRank: seasonRankText }} />}
+      {current.submitted && locked && !error && <ShareScore card={{ ...current, bonusStatus, weeklyRank, seasonRank: seasonRankText }} />}
     </>}
     <details className="personal-score-history">
       <summary>Your scores over time</summary>

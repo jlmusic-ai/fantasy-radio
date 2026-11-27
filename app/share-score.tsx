@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { formatDate } from "../lib/game";
 
 type ScoreCard = {
-  username: string; week: string; score: number; lineup: number; bonus: number;
+  username: string; week: string; score: number; lineup: number; bonusStatus: string;
   finalized: boolean; weeklyRank: string; seasonRank: string;
 };
 
@@ -35,7 +35,7 @@ async function scoreImage(card: ScoreCard): Promise<Blob> {
   text(`${card.score} pts`, 70, 300, "bold 104px Arial", "#ffcc00");
   text(`Weekly rank: ${card.weeklyRank}`, 70, 390, "bold 34px Arial", "#ffcc00");
   text(`Season rank: ${card.seasonRank}`, 70, 450, "bold 34px Arial", "#ffcc00");
-  text(`${card.lineup} lineup points · ${card.finalized ? `${card.bonus} birthday bonus` : "Birthday bonus pending"}`, 70, 530, "30px Arial", "#c5c5c5");
+  text(`${card.lineup} lineup points · ${card.bonusStatus}`, 70, 530, "30px Arial", "#c5c5c5");
   text(`Week beginning ${formatDate(card.week)}`, 70, 580, "30px Arial", "#c5c5c5");
   text(card.finalized ? "FINAL WEEKLY SCORE" : "IN PROGRESS · Completed daily scores only", 70, 650, "bold 24px Arial", "#ffcc00");
   text("mooberball.com", 70, 720, "26px Arial", "#c5c5c5");
