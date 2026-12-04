@@ -42,6 +42,10 @@ function weekLabel(week: string) {
 const recap = "That’s a wrap on the first season of Mooberball! This has been a super fun seven weeks! Thanks for playing along and making our first season such a good time.";
 const upcomingTitle = "Up next: Stuff-A-Bus · Nov. 30–Dec. 4";
 const upcoming = "With Season One over, we’re taking a week off. For the Stuff-A-Bus special season, you'll make your regular picks and give one guess for how many buses will get filled with toys! The closer you are to the number, the more bonus points you get that week. Works the same as Bob's birthday wishes!";
+const holidayMessage = [
+  "Thanks for playing along during Stuff-A-Bus week! Mooberball will be back with a new season in the new year.",
+  "I hope you and your families have a happy and healthy holiday season!",
+];
 const medals = ["🏆", "🥈", "🥉"];
 const points = (score: number) => new Intl.NumberFormat("en-US").format(score);
 
@@ -54,9 +58,11 @@ function congratulations(podium: PodiumEntry[]) {
 
 export function renderWeekResult(week: string, recipient: Recipient, podium?: PodiumEntry[], now = new Date()) {
   const finale = week === FIRST_SEASON_FINALE;
+  const stuffABus = week === STUFF_A_BUS_WEEK;
   if (finale && !podium) throw new Error("Season One standings are required for its finale email");
-  const reminder = week === STUFF_A_BUS_WEEK ? "" : picksReminder(now);
+  const reminder = stuffABus ? "" : picksReminder(now);
   const subject = finale ? "Mooberball Season One Final Results 🏆"
+    : stuffABus ? "Mooberball Stuff-A-Bus Results and Happy Holidays!"
     : `Mooberball ${weekLabel(week)} Results: ${ordinal(recipient.place)} Place`;
   const result = `${recipient.tied ? "Tied for " : ""}${ordinal(recipient.place)} place`;
   const footer = finale ? [
@@ -67,7 +73,9 @@ export function renderWeekResult(week: string, recipient: Recipient, podium?: Po
   const text = [
     "Howdy Moober!", finale ? recap : `${recipient.username}, the scores are final.`,
     `${finale ? "Your Week 7 finish: " : ""}${result} · ${points(recipient.score)} ${recipient.score === 1 ? "point" : "points"}`,
-    footer, `See final scores: ${SITE_URL}/`, finale ? "-Chef Jon" : "",
+    footer, `See final scores: ${SITE_URL}/`,
+    ...(stuffABus ? holidayMessage : []),
+    finale || stuffABus ? "-Chef Jon" : "",
     `Unsubscribe from all Mooberball emails: ${unsubscribeUrl(recipient.user_id)}`,
   ].filter(Boolean).join("\n\n");
   return { subject, text, html: resultHtml(week, recipient, reminder, finale ? podium : undefined) };
@@ -77,6 +85,7 @@ function resultHtml(week: string, recipient: Recipient, reminder: string, podium
   const result = `${recipient.tied ? "Tied for " : ""}${ordinal(recipient.place)} place`;
   const name = escapeHtml(recipient.username);
   const finale = podium !== undefined;
+  const stuffABus = week === STUFF_A_BUS_WEEK;
   const seasonBlock = finale ? `
         <h2 style="margin:26px 0 12px;color:#ffca05;font-size:23px;">Season One top 3</h2>
         <div style="padding:16px 20px;border:1px solid #5a4600;border-radius:12px;background:#242017;">
@@ -102,7 +111,8 @@ function resultHtml(week: string, recipient: Recipient, reminder: string, podium
         </div>
         ${finale ? seasonBlock : '<p style="margin:22px 0;color:#e2e2e2;font-size:16px;line-height:1.5;">See the weekly leaderboard and how your points were earned on Mooberball.</p>'}
         <a href="${SITE_URL}/" style="display:inline-block;padding:14px 20px;border-radius:9px;background:#ffca05;color:#151515;font-size:16px;font-weight:800;text-decoration:none;">See final scores</a>
-        ${finale || reminder ? `<p style="margin:24px 0 0;color:#ffca05;font-size:16px;line-height:1.5;">${finale ? "-Chef Jon" : escapeHtml(reminder)}</p>` : ""}
+        ${stuffABus ? holidayMessage.map((paragraph) => `<p style="margin:22px 0 0;color:#e2e2e2;font-size:16px;line-height:1.5;">${escapeHtml(paragraph)}</p>`).join("") : ""}
+        ${finale || stuffABus || reminder ? `<p style="margin:24px 0 0;color:#ffca05;font-size:16px;line-height:1.5;">${finale || stuffABus ? "-Chef Jon" : escapeHtml(reminder)}</p>` : ""}
         <p style="margin:24px 0 0;color:#999999;font-size:12px;line-height:1.5;">Mooberball is an independent fan-made game.</p>
         ${unsubscribeFooter(unsubscribeUrl(recipient.user_id))}
       </div>
