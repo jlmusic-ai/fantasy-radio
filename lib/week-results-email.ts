@@ -1,5 +1,5 @@
 import { emailDatabase as supabaseRequest, optedOutUsers, unsubscribeFooter, unsubscribeHeaders, unsubscribeUrl } from "./email-unsubscribe";
-import { FIRST_SEASON_START, FIRST_SEASON_END, FIRST_SEASON_FINALE, STUFF_A_BUS_WEEK } from "./game";
+import { FIRST_SEASON_FINALE, SECOND_SEASON_FINALE, SECOND_SEASON_START, STUFF_A_BUS_WEEK, hasScheduledPlay, numberedSeason, seasonWeekNumber } from "./game";
 import { loadSeasonPodium, type PodiumEntry } from "./season-results";
 
 const SITE_URL = "https://mooberball.com";
@@ -32,10 +32,8 @@ function escapeHtml(value: string) {
 }
 
 function weekLabel(week: string) {
-  if (week >= FIRST_SEASON_START && week <= FIRST_SEASON_END) {
-    const index = Math.floor((Date.parse(`${week}T12:00:00Z`) - Date.parse(`${FIRST_SEASON_START}T12:00:00Z`)) / 604_800_000) + 1;
-    return `Week ${index}`;
-  }
+  const season = numberedSeason(week);
+  if (season) return `Week ${seasonWeekNumber(week, season.start)}`;
   return `week of ${week.slice(5, 7)}-${week.slice(8, 10)}-${week.slice(0, 4)}`;
 }
 
@@ -49,30 +47,36 @@ const holidayMessage = [
 const medals = ["🏆", "🥈", "🥉"];
 const points = (score: number) => new Intl.NumberFormat("en-US").format(score);
 
-function congratulations(podium: PodiumEntry[]) {
+function congratulations(podium: PodiumEntry[], seasonTwo: boolean) {
   const champions = podium.filter((entry) => entry.place === 1).map((entry) => entry.username);
-  if (champions.length === 1) return `Congratulations to our first-ever Mooberball champion, ${champions[0]}!`;
-  if (champions.length > 1) return `Congratulations to our Season One co-champions, ${champions.join(" and ")}!`;
+  if (champions.length === 1) return `Congratulations to our ${seasonTwo ? "Season Two" : "first-ever Mooberball"} champion, ${champions[0]}!`;
+  if (champions.length > 1) return `Congratulations to our ${seasonTwo ? "Season Two" : "Season One"} co-champions, ${champions.join(" and ")}!`;
   return "";
 }
 
 export function renderWeekResult(week: string, recipient: Recipient, podium?: PodiumEntry[], now = new Date()) {
-  const finale = week === FIRST_SEASON_FINALE;
+  const seasonTwo = week === SECOND_SEASON_FINALE;
+  const season = seasonTwo ? "Season Two" : "Season One";
+  const finale = week === FIRST_SEASON_FINALE || seasonTwo;
+  const seasonRecap = seasonTwo ? "That’s a wrap on Season Two of Mooberball! Thanks for playing along for eight weeks." : recap;
   const stuffABus = week === STUFF_A_BUS_WEEK;
-  if (finale && !podium) throw new Error("Season One standings are required for its finale email");
-  const reminder = stuffABus ? "" : picksReminder(now);
-  const subject = finale ? "Mooberball Season One Final Results 🏆"
+  if (finale && !podium) throw new Error("Season standings are required for the finale email");
+  const nextWeek = new Date(`${week}T12:00:00Z`);
+  nextWeek.setUTCDate(nextWeek.getUTCDate() + 7);
+  const canRemind = hasScheduledPlay(nextWeek.toISOString().slice(0, 10));
+  const reminder = canRemind ? picksReminder(now) : "";
+  const subject = finale ? `Mooberball ${season} Final Results 🏆`
     : stuffABus ? "Mooberball Stuff-A-Bus Results and Happy Holidays!"
     : `Mooberball ${weekLabel(week)} Results: ${ordinal(recipient.place)} Place`;
   const result = `${recipient.tied ? "Tied for " : ""}${ordinal(recipient.place)} place`;
   const footer = finale ? [
-    "Season One top 3",
+    `${season} top 3`,
     ...(podium ?? []).map((entry) => `${entry.place}. ${medals[entry.place - 1]} ${entry.username} · ${points(entry.score)} points`),
-    "", congratulations(podium ?? []), "", upcomingTitle, upcoming,
+    "", congratulations(podium ?? [], seasonTwo), ...(!seasonTwo ? ["", upcomingTitle, upcoming] : []),
   ].join("\n") : reminder;
   const text = [
-    "Howdy Moober!", finale ? recap : `${recipient.username}, the scores are final.`,
-    `${finale ? "Your Week 7 finish: " : ""}${result} · ${points(recipient.score)} ${recipient.score === 1 ? "point" : "points"}`,
+    "Howdy Moober!", finale ? seasonRecap : `${recipient.username}, the scores are final.`,
+    `${finale ? `Your ${weekLabel(week)} finish: ` : ""}${result} · ${points(recipient.score)} ${recipient.score === 1 ? "point" : "points"}`,
     footer, `See final scores: ${SITE_URL}/`,
     ...(stuffABus ? holidayMessage : []),
     finale || stuffABus ? "-Chef Jon" : "",
@@ -85,27 +89,30 @@ function resultHtml(week: string, recipient: Recipient, reminder: string, podium
   const result = `${recipient.tied ? "Tied for " : ""}${ordinal(recipient.place)} place`;
   const name = escapeHtml(recipient.username);
   const finale = podium !== undefined;
+  const seasonTwo = week === SECOND_SEASON_FINALE;
+  const season = seasonTwo ? "Season Two" : "Season One";
+  const seasonRecap = seasonTwo ? "That’s a wrap on Season Two of Mooberball! Thanks for playing along for eight weeks." : recap;
   const stuffABus = week === STUFF_A_BUS_WEEK;
   const seasonBlock = finale ? `
-        <h2 style="margin:26px 0 12px;color:#ffca05;font-size:23px;">Season One top 3</h2>
+        <h2 style="margin:26px 0 12px;color:#ffca05;font-size:23px;">${season} top 3</h2>
         <div style="padding:16px 20px;border:1px solid #5a4600;border-radius:12px;background:#242017;">
           ${podium.map((entry) => `<p style="margin:8px 0;color:#fff;font-size:17px;">${entry.place}. ${medals[entry.place - 1]} <strong>${escapeHtml(entry.username)}</strong> · ${points(entry.score)} points</p>`).join("")}
         </div>
-        <p style="margin:18px 0;color:#e2e2e2;font-size:17px;line-height:1.5;">${escapeHtml(congratulations(podium))}</p>
-        <h2 style="margin:24px 0 8px;color:#ffca05;font-size:21px;">${upcomingTitle}</h2>
-        <p style="margin:0 0 20px;color:#e2e2e2;font-size:16px;line-height:1.5;">${upcoming}</p>` : "";
+        <p style="margin:18px 0;color:#e2e2e2;font-size:17px;line-height:1.5;">${escapeHtml(congratulations(podium, seasonTwo))}</p>
+        ${seasonTwo ? "" : `<h2 style="margin:24px 0 8px;color:#ffca05;font-size:21px;">${upcomingTitle}</h2>
+        <p style="margin:0 0 20px;color:#e2e2e2;font-size:16px;line-height:1.5;">${upcoming}</p>`}` : "";
   return `<!doctype html>
 <html lang="en">
-  <head><meta charset="utf-8"><title>${finale ? "Mooberball Season One final results" : "Mooberball weekly results"}</title></head>
+  <head><meta charset="utf-8"><title>${finale ? `Mooberball ${season} final results` : "Mooberball weekly results"}</title></head>
   <body style="margin:0;background:#050505;color:#ffffff;font-family:Arial,Helvetica,sans-serif;">
     <div style="padding:32px 16px;background:#0b0b0b;">
       <div style="max-width:680px;margin:0 auto;padding:30px;border:1px solid #4d3d00;border-radius:18px;background:#151515;">
         <img src="${SITE_URL}/mooberball-logo.png" width="180" alt="Mooberball" style="display:block;width:180px;max-width:70%;height:auto;margin:0 0 26px;">
-        <p style="margin:0 0 8px;color:#ffca05;font-size:13px;font-weight:900;letter-spacing:.15em;text-transform:uppercase;">${finale ? "Season One" : escapeHtml(weekLabel(week))} · final results</p>
+        <p style="margin:0 0 8px;color:#ffca05;font-size:13px;font-weight:900;letter-spacing:.15em;text-transform:uppercase;">${finale ? season : escapeHtml(weekLabel(week))} · final results</p>
         <h1 style="margin:0 0 18px;color:#ffca05;font-size:36px;line-height:1.1;text-transform:uppercase;">Howdy Moober!</h1>
-        <p style="margin:0 0 18px;color:#e2e2e2;font-size:19px;line-height:1.6;">${finale ? recap : `${name}, the scores are final. Here is where you finished this week:`}</p>
+        <p style="margin:0 0 18px;color:#e2e2e2;font-size:19px;line-height:1.6;">${finale ? seasonRecap : `${name}, the scores are final. Here is where you finished this week:`}</p>
         <div style="padding:20px;border:1px solid #5a4600;border-radius:12px;background:#242017;">
-          ${finale ? '<p style="margin:0 0 8px;color:#e2e2e2;font-size:15px;">Your Week 7 finish</p>' : ""}
+          ${finale ? `<p style="margin:0 0 8px;color:#e2e2e2;font-size:15px;">Your ${escapeHtml(weekLabel(week))} finish</p>` : ""}
           <p style="margin:0 0 8px;color:#ffca05;font-size:28px;font-weight:800;">${result}</p>
           <p style="margin:0;color:#ffffff;font-size:19px;">${points(recipient.score)} ${recipient.score === 1 ? "point" : "points"}</p>
         </div>
@@ -127,7 +134,9 @@ export async function dispatchWeekResults(week: string, maxBatches = 8) {
   const resendKey = process.env.RESEND_API_KEY;
   const from = process.env.REMINDER_FROM_EMAIL;
   if (!secret || !resendKey || !from) throw new Error("Results email service is not configured");
-  const podium = week === FIRST_SEASON_FINALE ? await loadSeasonPodium(secret) : undefined;
+  const podium = week === FIRST_SEASON_FINALE ? await loadSeasonPodium(secret)
+    : week === SECOND_SEASON_FINALE ? await loadSeasonPodium(secret, SECOND_SEASON_START, SECOND_SEASON_FINALE)
+    : undefined;
   let sent = 0;
 
   for (let index = 0; index < maxBatches; index++) {

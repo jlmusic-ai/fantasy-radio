@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { FIRST_SEASON_END, FIRST_SEASON_START, formatDate } from "../../lib/game";
+import { FIRST_SEASON, formatDate } from "../../lib/game";
 
 export type StatsWeek = {
   week: string;
@@ -21,7 +21,8 @@ export type TopicTrend = {
   weeks: Record<string, number>;
 };
 
-export default function StatsDashboard({ weeks, topics, uniquePlayers }: {
+export default function StatsDashboard({ weeks, topics, uniquePlayers, season }: {
+  season: typeof FIRST_SEASON;
   weeks: StatsWeek[]; topics: TopicTrend[]; uniquePlayers: number;
 }) {
   const [topicSort, setTopicSort] = useState<"total" | "name" | "weeks">("total");
@@ -59,7 +60,8 @@ export default function StatsDashboard({ weeks, topics, uniquePlayers }: {
     <div className="stats-intro">
       <span className="eyebrow">Mooberball by the numbers</span>
       <h1>Stats</h1>
-      <p className="muted">Season 1 · {formatDate(FIRST_SEASON_START)} through {formatDate(FIRST_SEASON_END)}</p>
+      <p className="muted">{season.label} · {formatDate(season.start)} through {formatDate(season.end)}</p>
+      <a href={season.start === FIRST_SEASON.start ? "/stats?season=2" : "/stats?season=1"}>{season.start === FIRST_SEASON.start ? "Season Two stats" : "Season One stats"}</a>
       <p className="muted">Only finalized weeks are included. Today's scores join these stats after the week is finalized.</p>
     </div>
 

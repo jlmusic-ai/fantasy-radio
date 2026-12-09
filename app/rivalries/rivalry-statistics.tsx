@@ -1,11 +1,11 @@
-import { FIRST_SEASON_START, FIRST_SEASON_END, formatDate } from "../../lib/game";
+import { FIRST_SEASON, formatDate } from "../../lib/game";
 import type { RivalryStats } from "../../lib/rivalry-stats";
 
 type PlayerRecord = RivalryStats & { username: string };
 const recordText = (record: RivalryStats) => `${record.wins}W · ${record.losses}L · ${record.ties}T`;
 
-export default function RivalryStatistics({ records, viewerId, error }: {
-  records: PlayerRecord[]; viewerId: string; error: boolean;
+export default function RivalryStatistics({ records, viewerId, error, season = FIRST_SEASON }: {
+  records: PlayerRecord[]; viewerId: string; error: boolean; season?: typeof FIRST_SEASON;
 }) {
   if (error) return <section className="panel rivalry-statistics" aria-labelledby="rivalry-stats-heading">
     <h2 id="rivalry-stats-heading">Rivalry stats</h2>
@@ -29,7 +29,8 @@ export default function RivalryStatistics({ records, viewerId, error }: {
   return <section className="rivalry-statistics" aria-labelledby="rivalry-stats-heading">
     <div className="rivalry-stats-heading">
       <h2 id="rivalry-stats-heading">Rivalry stats</h2>
-      <p className="muted">Season 1 · {formatDate(FIRST_SEASON_START)}–{formatDate(FIRST_SEASON_END)} · Finalized matchups only</p>
+      <p className="muted">{season.label} · {formatDate(season.start)}–{formatDate(season.end)} · Finalized matchups only</p>
+      <a href={season.start === FIRST_SEASON.start ? "/rivalries?season=2" : "/rivalries?season=1"}>{season.start === FIRST_SEASON.start ? "Season Two stats" : "Season One stats"}</a>
     </div>
     <div className="panel">
       <h3>Your rivalry record</h3>

@@ -1,6 +1,6 @@
 import Image from "next/image";
 import { redirect } from "next/navigation";
-import { defaultLockAt, formatDate, hasScheduledPlay, weekStart, FIRST_SEASON_START, FIRST_SEASON_END } from "../../lib/game";
+import { defaultLockAt, formatDate, hasScheduledPlay, weekStart, pickingWeek, displayedSeason, FIRST_SEASON, SECOND_SEASON } from "../../lib/game";
 import { serverClient } from "../../lib/server";
 import { loadRivalryStats } from "../../lib/rivalry-stats";
 import RivalryStatistics from "./rivalry-statistics";
@@ -15,12 +15,15 @@ type Assignment = { user_id: string; rivalry_number: number };
 type Profile = { id: string; username: string; avatar_url: string | null };
 type Score = { user_id: string; score: number };
 
-export default async function RivalriesPage() {
+export default async function RivalriesPage({ searchParams }: { searchParams: Promise<{ season?: string }> }) {
   const db = await serverClient();
   const { data: { user } } = await db.auth.getUser();
   if (!user) redirect("/login");
 
-  const week = weekStart(new Date());
+  const now = new Date();
+  const week = weekStart(now);
+  const selected = (await searchParams).season;
+  const season = selected === "1" ? FIRST_SEASON : selected === "2" ? SECOND_SEASON : displayedSeason(pickingWeek(now));
   const [assignment, profiles, scores, weekRow, finalized, lineups, statistics] = await Promise.all([
     db.from("weekly_rivalries").select("user_id,rivalry_number")
       .eq("week_id", week).order("rivalry_number").limit(1000),
@@ -33,7 +36,7 @@ export default async function RivalriesPage() {
       .eq("week_id", week).maybeSingle(),
     db.from("lineup_status_totals").select("user_id")
       .eq("week_id", week).eq("allocated_points", 100).limit(1000),
-    loadRivalryStats(db, FIRST_SEASON_START, FIRST_SEASON_END)
+    loadRivalryStats(db, season.start, season.end)
       .then((records) => ({ records, error: false }))
       .catch(() => ({ records: [], error: true })),
   ]);
@@ -95,7 +98,7 @@ export default async function RivalriesPage() {
             ? "The matchups are being assigned from players whose 100-point picks were in on time. Check back shortly."
             : "Finish your 100-point lineup before Monday at 6 a.m. Eastern to join this week's rivalries. Your matchup will appear here once picks lock."}</p>
         </div>}
-    <RivalryStatistics viewerId={user.id} error={statistics.error || Boolean(profiles.error)}
+    <RivalryStatistics viewerId={user.id} season={season} error={statistics.error || Boolean(profiles.error)}
       records={statistics.records.flatMap((record) => {
         const profile = profileById.get(record.userId);
         return profile ? [{ ...record, username: profile.username }] : [];

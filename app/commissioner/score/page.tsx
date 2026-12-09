@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { browserClient } from "../../../lib/supabase";
-import { defaultLockAt, formatDate, FIRST_SEASON_FINALE, hasScheduledPlay, pickingWeek, STUFF_A_BUS_WEEK, weekStart } from "../../../lib/game";
+import { defaultLockAt, formatDate, FIRST_SEASON_FINALE, SECOND_SEASON_FINALE, hasScheduledPlay, pickingWeek, STUFF_A_BUS_WEEK, weekStart } from "../../../lib/game";
 
 type Category = {
   id: string;
@@ -36,7 +36,8 @@ export default function ScoreThisWeek() {
   const [message, setMessage] = useState("");
   const week = weekStart(new Date(now));
   const stuffABus = week === STUFF_A_BUS_WEEK;
-  const seasonFinale = week === FIRST_SEASON_FINALE;
+  const seasonFinale = week === FIRST_SEASON_FINALE || week === SECOND_SEASON_FINALE;
+  const finaleTitle = week === SECOND_SEASON_FINALE ? "Week 8 and Season Two" : "Week 7 and Season One";
   const seasonBreak = !hasScheduledPlay(week);
   const bonusLabel = stuffABus ? "Stuff-A-Bus bonus" : "birthday bonus";
   const [busTotal, setBusTotal] = useState<number | null>(null);
@@ -276,7 +277,7 @@ export default function ScoreThisWeek() {
   async function finalizeScores(early = false) {
     if (!(early ? canCloseEarly : canFinalize) || finalized || busy || mutationPending.current || hasUnsavedTotals || needsBusTotal) return;
     const warning = seasonFinale
-      ? "Finalize Week 7 and Season One? This freezes the scores, announces the season champion, and sends the season recap email. Stuff-A-Bus picks open Friday, Nov. 27 at 5 p.m. Eastern."
+      ? `Finalize ${finaleTitle}? This freezes the scores, announces the season champion, and sends the season recap email.`
       : `${early ? "Close this broadcast week early" : "Finalize this week’s scores"} and award the ${bonusLabel}? You won’t be able to edit these totals afterward.`;
     if (!window.confirm(warning)) return;
     setFinalizing(true);
@@ -458,7 +459,7 @@ export default function ScoreThisWeek() {
         </section>
       )}
       <section className="panel">
-        <h2>{seasonFinale ? "Finalize Week 7 and Season One" : "Finalize scores"}</h2>
+        <h2>{seasonFinale ? `Finalize ${finaleTitle}` : "Finalize scores"}</h2>
         <p className="muted">
           Check every occurrence total before finalizing to award the {bonusLabel}.
           You can close a short broadcast week early after Monday&apos;s picks lock.
@@ -472,19 +473,19 @@ export default function ScoreThisWeek() {
           <div className="score-finalize-actions">
             <button type="button" disabled={!canFinalize || busy || hasUnsavedTotals || needsBusTotal}
               onClick={() => void finalizeScores()}>
-              {finalizing ? "Finalizing…" : seasonFinale ? "Finalize Week 7 and Season One" : "Finalize scores and award bonus"}
+              {finalizing ? "Finalizing…" : seasonFinale ? `Finalize ${finaleTitle}` : "Finalize scores and award bonus"}
             </button>
             {!canFinalize && (
               <button type="button" className="secondary-button"
                 disabled={!canCloseEarly || busy || hasUnsavedTotals || needsBusTotal}
                 onClick={() => void finalizeScores(true)}>
-                {finalizing ? "Closing week…" : seasonFinale ? "Close Week 7 early and finalize Season One" : "Close this week early and award bonus"}
+                {finalizing ? "Closing week…" : seasonFinale ? "Close early and finalize the season" : "Close this week early and award bonus"}
               </button>
             )}
           </div>
         )}
         {!canFinalize && !finalized && (
-          <p className="muted">Normal finalization is available Friday at 5:00 p.m. Eastern. Early closing freezes this week’s scores now. {seasonFinale && "Stuff-A-Bus picks open Friday, Nov. 27 at 5 p.m. Eastern."}</p>
+          <p className="muted">Normal finalization is available Friday at 5:00 p.m. Eastern. Early closing freezes this week’s scores now. {week === FIRST_SEASON_FINALE && "Stuff-A-Bus picks open Friday, Nov. 27 at 5 p.m. Eastern."}</p>
         )}
         {hasUnsavedTotals && !finalized && <p className="muted">Save your edited occurrence totals before closing the week.</p>}
       </section>
