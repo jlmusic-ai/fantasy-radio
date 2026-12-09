@@ -52,6 +52,11 @@ type PickWindow = {
   closes_at: string;
   is_locked: boolean;
 };
+type SurvivorPickStatus = {
+  eligible: boolean;
+  selected_category: string | null;
+  used_categories: string[];
+};
 type DailyScoringStatus = {
   scoring_date: string;
   week_id: string;
@@ -109,6 +114,12 @@ export default function Game() {
     [message, setMessage] = useState(""),
     [tab, setTab] = useState("picks"),
     [loading, setLoading] = useState(true);
+  const [survivorStatus, setSurvivorStatus] = useState<SurvivorPickStatus | null>(null);
+  const [survivorDraft, setSurvivorDraft] = useState<string | null | undefined>(undefined);
+  const [survivorUnavailable, setSurvivorUnavailable] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const saveInProgress = useRef(false);
+  const survivorChoice = survivorDraft === undefined ? survivorStatus?.selected_category ?? null : survivorDraft;
   const [scoreRevision, setScoreRevision] = useState(0);
   const [leaderboardWeek, setLeaderboardWeek] = useState(() => scoreboardWeek(new Date()));
   const [weeklyActivePlayers, setWeeklyActivePlayers] = useState<number | null>(null);
@@ -163,8 +174,11 @@ export default function Game() {
     if (weekChanged) {
       weekRef.current = w;
       setWeek(w);
+      setSurvivorStatus(null);
+      setSurvivorDraft(undefined);
+      setSurvivorUnavailable(false);
     }
-    const [cats, ws, ev, lb, sl, profiles, lineupStatus, seasonStatsRows, finalization, dailyStatus, priorTopics, currentTopics, scoreFinalization, scoreWeekSettings, scoreTopics, scoreLines, scoreLineupStatus, seasonParticipants, busTotal] =
+    const [cats, ws, ev, lb, sl, profiles, lineupStatus, seasonStatsRows, finalization, dailyStatus, priorTopics, currentTopics, scoreFinalization, scoreWeekSettings, scoreTopics, scoreLines, scoreLineupStatus, seasonParticipants, busTotal, survivor] =
       await Promise.all([
       db
         .from("categories")
@@ -217,7 +231,14 @@ export default function Game() {
       w === STUFF_A_BUS_WEEK
         ? db.from("stuff_a_bus_totals").select("buses").eq("week_id", w).maybeSingle()
         : Promise.resolve({ data: null }),
+      u && hasScheduledPlay(w)
+        ? db.rpc("survivor_pick_status", { p_week: w }).maybeSingle()
+        : { data: null, error: null },
     ]);
+    if (weekRef.current !== w) return;
+    setSurvivorUnavailable(Boolean(survivor.error));
+    if (!survivor.error) setSurvivorStatus(survivor.data as SurvivorPickStatus | null);
+    if (hydratePicks || weekChanged) setSurvivorDraft(undefined);
     setPreviousTopicNames(priorTopics.error ? null :
       new Set((priorTopics.data || []).map((topic) => topic.topic_name.trim().toLowerCase())));
     const todayStatus = dailyStatus.data as DailyScoringStatus | null;
@@ -537,28 +558,38 @@ export default function Game() {
     setBreakdownLoading(false);
   }
   async function save() {
+    if (saveInProgress.current) return;
+    saveInProgress.current = true;
+    setSaving(true);
     setMessage("");
     const body: Pick[] = allocationCategories.map((c) => ({
       category_id: c.id,
       points: picks[c.id] || 0,
     }));
-    const response = await fetch("/api/picks", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        week,
-        picks: body,
-        birthday_guess: birthdayGuess,
-      }),
-    });
-    const data = await response.json();
-    setMessage(
-      response.ok
-        ? stuffABus ? "Lineup and Stuff-A-Bus guess saved successfully." : "Lineup and birthday guess saved successfully."
-        : data.error || "Unable to save",
-    );
-    if (response.ok) {
-      await load({ showLoading: false, hydratePicks: true });
+    const survivorChange = survivorStatus?.eligible && !survivorUnavailable ? survivorDraft : undefined;
+    try {
+      const response = await fetch("/api/picks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          week,
+          picks: body,
+          birthday_guess: birthdayGuess,
+          survivor_category: survivorChange,
+        }),
+      });
+      const data = await response.json();
+      const guess = stuffABus ? "Stuff-A-Bus guess" : "birthday guess";
+      const saved = survivorChange === undefined ? `Lineup and ${guess}` : `Lineup, ${guess}, and Survivor selection`;
+      setMessage(response.ok ? `${saved} saved successfully.` : data.error || "Unable to save");
+      if (response.ok) {
+        await load({ showLoading: false, hydratePicks: true });
+      }
+    } catch {
+      setMessage("Unable to save your picks. Please try again.");
+    } finally {
+      setSaving(false);
+      saveInProgress.current = false;
     }
   }
   return (
@@ -747,12 +778,38 @@ export default function Game() {
               </p>
             </div>
           )}
+          {survivorStatus && (survivorStatus.eligible || survivorStatus.selected_category) && (
+            <div className="survivor-pick">
+              <label htmlFor="survivor-topic"><strong>Survivor pick</strong> <span className="muted">(optional)</span></label>
+              <select
+                id="survivor-topic"
+                value={survivorChoice ?? ""}
+                disabled={loading || saving || locked || survivorUnavailable || !survivorStatus.eligible}
+                onChange={(event) => setSurvivorDraft(event.target.value || null)}
+                aria-describedby="survivor-pick-help"
+              >
+                <option value="">No Survivor pick</option>
+                {survivorChoice && !allocationCategories.some((topic) => topic.id === survivorChoice) &&
+                  <option value={survivorChoice}>Previously saved topic</option>}
+                {allocationCategories.map((topic) => (
+                  <option key={topic.id} value={topic.id} disabled={survivorStatus.used_categories.includes(topic.id)}>
+                    {topic.name}{survivorStatus.used_categories.includes(topic.id) ? " (already used)" : ""}
+                  </option>
+                ))}
+              </select>
+              <p className="muted" id="survivor-pick-help">
+                Pick one topic to happen this week. Each topic can be used once per season. <a href="/survivor">Survivor rules and standings</a>
+              </p>
+              {survivorUnavailable && <p role="status" className="muted">Survivor picks are temporarily unavailable.</p>}
+            </div>
+          )}
           <div className="row">
             <strong>{Math.max(0, 100 - total)} points remaining</strong>
             <button
               disabled={
                 !user ||
                 loading ||
+                saving ||
                 locked ||
                 total !== 100 ||
                 allocationCategories.length < 4 ||
@@ -760,7 +817,7 @@ export default function Game() {
               }
               onClick={save}
             >
-              Save lineup
+              {saving ? "Saving…" : "Save lineup"}
             </button>
           </div>
           {message && (
