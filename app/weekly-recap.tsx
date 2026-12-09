@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { browserClient } from "../lib/supabase";
-import { FIRST_SEASON_END, FIRST_SEASON_START, formatDate } from "../lib/game";
+import { formatDate } from "../lib/game";
 
 type Player = { user_id: string; score: number; profiles: { username: string } | null };
 type JoinedPlayer = Omit<Player, "profiles"> & { profiles: { username: string }[] | { username: string } | null };
@@ -36,7 +36,7 @@ function name(player: { profiles: { username: string } | null }) {
   return player.profiles?.username || "Player";
 }
 
-export default function WeeklyRecap({ userId, finalized }: { userId: string | null; finalized: boolean }) {
+export default function WeeklyRecap({ userId, finalized, season }: { userId: string | null; finalized: boolean; season: { start: string; end: string } }) {
   const [recap, setRecap] = useState<Recap | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -52,8 +52,8 @@ export default function WeeklyRecap({ userId, finalized }: { userId: string | nu
       const latest = await db.from("finalized_weeks")
         .select("week_id")
         .not("scores_finalized_at", "is", null)
-        .gte("week_id", FIRST_SEASON_START)
-        .lte("week_id", FIRST_SEASON_END)
+        .gte("week_id", season.start)
+        .lte("week_id", season.end)
         .order("week_id", { ascending: false }).limit(52);
       if (cancelled) return;
       if (latest.error) { setError("Weekly recap is unavailable right now."); setLoading(false); return; }
@@ -69,7 +69,7 @@ export default function WeeklyRecap({ userId, finalized }: { userId: string | nu
           .select("user_id,score,profiles!inner(username)").eq("week_id", week)
           .eq("profiles.hide_from_leaderboards", false)
           .order("score", { ascending: false }).limit(1000),
-        previousWeek >= FIRST_SEASON_START
+        previousWeek >= season.start
           ? db.from("weekly_score_snapshots")
             .select("user_id,score,profiles!inner(username)").eq("week_id", previousWeek)
             .eq("profiles.hide_from_leaderboards", false)
@@ -130,7 +130,7 @@ export default function WeeklyRecap({ userId, finalized }: { userId: string | nu
     }
     void load();
     return () => { cancelled = true; };
-  }, [userId, finalized]);
+  }, [userId, finalized, season]);
 
   if (!userId || (!recap && !loading && !error)) return null;
   return (

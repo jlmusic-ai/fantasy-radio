@@ -1,4 +1,4 @@
-import { hasScheduledPlay, STUFF_A_BUS_WEEK } from "../../../../lib/game";
+import { hasScheduledPlay, numberedSeason, seasonWeekNumber, STUFF_A_BUS_WEEK } from "../../../../lib/game";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -16,8 +16,6 @@ type ReminderRecipient = {
 };
 
 const SITE_URL = "https://mooberball.com";
-const FIRST_SEASON_START = "2026-10-05";
-const FIRST_SEASON_END = "2026-11-20";
 
 function easternDateParts(now: Date) {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -46,16 +44,11 @@ function nextMonday(parts: ReturnType<typeof easternDateParts>) {
   return date.toISOString().slice(0, 10);
 }
 
-function seasonWeekNumber(weekId: string) {
-  const start = Date.parse(`${FIRST_SEASON_START}T12:00:00Z`);
-  const week = Date.parse(`${weekId}T12:00:00Z`);
-  return Math.floor((week - start) / 604_800_000) + 1;
-}
-
 function reminderSubject(weekId: string) {
   if (weekId === STUFF_A_BUS_WEEK) return "Mooberball Stuff-A-Bus: Lock In Your Picks!";
-  if (weekId >= FIRST_SEASON_START && weekId <= FIRST_SEASON_END) {
-    return `Mooberball Week ${seasonWeekNumber(weekId)}, Lock In Your Picks!`;
+  const season = numberedSeason(weekId);
+  if (season) {
+    return `Mooberball Week ${seasonWeekNumber(weekId, season.start)}, Lock In Your Picks!`;
   }
   return `Mooberball Week of ${weekId.slice(5, 7)}-${weekId.slice(8, 10)}-${weekId.slice(0, 4)}, Lock In Your Picks!`;
 }

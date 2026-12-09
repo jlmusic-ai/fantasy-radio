@@ -5,9 +5,11 @@ import {
   birthdayBonus,
   calendarScoreWeek,
   defaultLockAt,
-  FIRST_SEASON_END,
+  displayedSeason,
+  SECOND_SEASON_FINALE,
+  SECOND_SEASON_END,
+  SECOND_SEASON_START,
   FIRST_SEASON_FINALE,
-  FIRST_SEASON_START,
   formatDate,
   isBroadcastScoringWindow,
   hasScheduledPlay,
@@ -82,7 +84,9 @@ type SeasonStats = {
 };
 function scoreboardWeek(now: Date) {
   const current = calendarScoreWeek(now);
-  return hasScheduledPlay(current) ? current : current < STUFF_A_BUS_WEEK ? FIRST_SEASON_FINALE : STUFF_A_BUS_WEEK;
+  if (hasScheduledPlay(current)) return current;
+  if (current > SECOND_SEASON_END) return SECOND_SEASON_FINALE;
+  return current < STUFF_A_BUS_WEEK ? FIRST_SEASON_FINALE : STUFF_A_BUS_WEEK;
 }
 
 export default function Game() {
@@ -158,6 +162,7 @@ export default function Game() {
     const pickWindowData = pickWindow.data as PickWindow | null;
     const w = pickWindowData?.active_week || pickingWeek(new Date());
     const scoreWeek = scoreboardWeek(new Date());
+    const season = displayedSeason(w);
     if (leaderboardWeekRef.current !== scoreWeek) {
       leaderboardWeekRef.current = scoreWeek;
       setLeaderboardWeek(scoreWeek);
@@ -196,7 +201,7 @@ export default function Game() {
       db
         .from("season_scores")
         .select("username,avatar_url,score,user_id")
-        .eq("season_start", FIRST_SEASON_START)
+        .eq("season_start", season.start)
         .order("score", { ascending: false })
         .limit(1000),
       db
@@ -213,6 +218,7 @@ export default function Game() {
       db
         .from("season_player_stats")
         .select("user_id,weeks_played,longest_streak,highest_weekly_score,average_weekly_score,best_week,two_hundred_point_weeks")
+        .eq("season_start", season.start)
         .limit(1000),
       db.from("finalized_weeks").select("scores_finalized_at")
         .eq("week_id", w).maybeSingle(),
@@ -227,7 +233,7 @@ export default function Game() {
       db.from("daily_scoring_lines").select("category_id,quantity").eq("week_id", scoreWeek),
       db.from("weekly_lineup_status").select("user_id")
         .eq("week_id", scoreWeek).eq("allocated_points", 100).limit(1000),
-      loadSeasonParticipants(db, FIRST_SEASON_START, FIRST_SEASON_END),
+      loadSeasonParticipants(db, season.start, season.end),
       w === STUFF_A_BUS_WEEK
         ? db.from("stuff_a_bus_totals").select("buses").eq("week_id", w).maybeSingle()
         : Promise.resolve({ data: null }),
@@ -474,6 +480,7 @@ export default function Game() {
       db.removeChannel(channel);
     };
   }, []);
+  const season = displayedSeason(week);
   const stuffABus = week === STUFF_A_BUS_WEEK;
   const seasonBreak = !hasScheduledPlay(week);
   const allocationCategories = categories.filter(
@@ -600,7 +607,7 @@ export default function Game() {
         per week · 25 points maximum per category
       </p>
       <div className="grid">
-        <PersonalScores userId={user} revision={scoreRevision}
+        <PersonalScores userId={user} revision={scoreRevision} season={season}
           seasonRank={currentSeasonRank} seasonPlayers={seasonLeaders.length} />
         <div className="panel">
           <div className="muted">LINEUP STATUS</div>
@@ -622,7 +629,7 @@ export default function Game() {
             : "Today’s scoring has not yet been completed."}
         </strong>
       </div>}
-      {!seasonBreak && <WeeklyRecap userId={user} finalized={bonusFinalized} />}
+      {!seasonBreak && <WeeklyRecap userId={user} finalized={bonusFinalized} season={season} />}
       <div className="tabs">
         <button
           className={tab === "picks" ? "active" : ""}
@@ -660,7 +667,7 @@ export default function Game() {
       ) : tab === "picks" && seasonBreak ? (
         <div className="panel">
           <h2>Season break</h2>
-          {week < STUFF_A_BUS_WEEK ? <p>Stuff-A-Bus picks open Friday, Nov. 27 at 5 p.m. Eastern.</p> : <p>Picks will reopen when the next season is scheduled.</p>}
+          {week < STUFF_A_BUS_WEEK ? <p>Stuff-A-Bus picks open Friday, Nov. 27 at 5 p.m. Eastern.</p> : week < SECOND_SEASON_START ? <p>Season Two picks open Friday, January 1 at 5 p.m. Eastern.</p> : <p>Picks will reopen when the next season is scheduled.</p>}
         </div>
       ) : tab === "picks" ? (
         <div className="panel">
@@ -839,8 +846,7 @@ export default function Game() {
           </p>}
           {tab === "season" && (
             <p className="muted season-leaderboard-dates">
-              Season One: {formatDate(FIRST_SEASON_START)} through{" "}
-              {formatDate(FIRST_SEASON_END)}
+              {season.label} · {formatDate(season.start)} through {formatDate(season.end)}
               <br />Season points are added when each week is finalized.
             </p>
           )}
@@ -1041,7 +1047,7 @@ export default function Game() {
                   <p className="muted season-stats-note">No official season weeks played yet.</p>
                 )}
                 <p className="muted season-stats-note">
-                  Season One: {formatDate(FIRST_SEASON_START)} through {formatDate(FIRST_SEASON_END)}
+                  {season.label} · {formatDate(season.start)} through {formatDate(season.end)}
                 </p>
               </section>
             )}
