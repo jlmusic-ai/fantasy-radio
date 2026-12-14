@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { FIRST_SEASON_END, FIRST_SEASON_START } from "../../lib/game";
+import { FIRST_SEASON, SECOND_SEASON, displayedSeason, pickingWeek } from "../../lib/game";
 import { serverClient } from "../../lib/server";
 import StatsDashboard, { type StatsWeek, type TopicTrend } from "./stats-dashboard";
 
@@ -27,14 +27,16 @@ function ErrorPanel() {
   </div>;
 }
 
-export default async function StatsPage() {
+export default async function StatsPage({ searchParams }: { searchParams: Promise<{ season?: string }> }) {
   const db = await serverClient();
   const { data: { user } } = await db.auth.getUser();
   if (!user) redirect("/login");
 
+  const selected = (await searchParams).season;
+  const season = selected === "1" ? FIRST_SEASON : selected === "2" ? SECOND_SEASON : displayedSeason(pickingWeek(new Date()));
   const [finalizedResult, profilesResult] = await Promise.all([
     db.from("finalized_weeks").select("week_id,scores_finalized_at")
-      .gte("week_id", FIRST_SEASON_START).lte("week_id", FIRST_SEASON_END)
+      .gte("week_id", season.start).lte("week_id", season.end)
       .not("scores_finalized_at", "is", null).order("week_id"),
     db.from("profiles").select("id").eq("hide_from_leaderboards", false).limit(1000),
   ]);
@@ -110,6 +112,6 @@ export default async function StatsPage() {
     trendMap.set(key, current);
   }
 
-  return <StatsDashboard weeks={weeks} topics={[...trendMap.values()]}
+  return <StatsDashboard season={season} weeks={weeks} topics={[...trendMap.values()]}
     uniquePlayers={new Set(scores.map((row) => row.user_id)).size} />;
 }

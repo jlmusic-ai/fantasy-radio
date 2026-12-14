@@ -1107,3 +1107,12 @@ table:has(.player-cell) td:last-child {
 .rivalry-stats-you { background: #28220c; }
 .rivalry-stats-note { line-height: 1.6; }
 @media (max-width: 600px) { .rivalry-stat-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.survivor-title { margin: 0; }
+.survivor-standings { display: grid; gap: 16px; }
+.survivor-players { list-style: none; display: grid; gap: 8px; padding: 0; margin: 0; }
+.survivor-lives { color: var(--gold); font-weight: bold; white-space: nowrap; }
+.survivor-rules { margin-top: 20px; }
+.survivor-pick { display: grid; gap: 8px; margin: 16px 0; }
+.survivor-pick select { width: min(100%, 420px); }
+.survivor-pick p { margin: 0; }

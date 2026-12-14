@@ -5,9 +5,11 @@ import {
   birthdayBonus,
   calendarScoreWeek,
   defaultLockAt,
-  FIRST_SEASON_END,
+  displayedSeason,
+  SECOND_SEASON_FINALE,
+  SECOND_SEASON_END,
+  SECOND_SEASON_START,
   FIRST_SEASON_FINALE,
-  FIRST_SEASON_START,
   formatDate,
   isBroadcastScoringWindow,
   hasScheduledPlay,
@@ -52,6 +54,11 @@ type PickWindow = {
   closes_at: string;
   is_locked: boolean;
 };
+type SurvivorPickStatus = {
+  eligible: boolean;
+  selected_category: string | null;
+  used_categories: string[];
+};
 type DailyScoringStatus = {
   scoring_date: string;
   week_id: string;
@@ -77,7 +84,9 @@ type SeasonStats = {
 };
 function scoreboardWeek(now: Date) {
   const current = calendarScoreWeek(now);
-  return hasScheduledPlay(current) ? current : current < STUFF_A_BUS_WEEK ? FIRST_SEASON_FINALE : STUFF_A_BUS_WEEK;
+  if (hasScheduledPlay(current)) return current;
+  if (current > SECOND_SEASON_END) return SECOND_SEASON_FINALE;
+  return current < STUFF_A_BUS_WEEK ? FIRST_SEASON_FINALE : STUFF_A_BUS_WEEK;
 }
 
 export default function Game() {
@@ -109,6 +118,12 @@ export default function Game() {
     [message, setMessage] = useState(""),
     [tab, setTab] = useState("picks"),
     [loading, setLoading] = useState(true);
+  const [survivorStatus, setSurvivorStatus] = useState<SurvivorPickStatus | null>(null);
+  const [survivorDraft, setSurvivorDraft] = useState<string | null | undefined>(undefined);
+  const [survivorUnavailable, setSurvivorUnavailable] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const saveInProgress = useRef(false);
+  const survivorChoice = survivorDraft === undefined ? survivorStatus?.selected_category ?? null : survivorDraft;
   const [scoreRevision, setScoreRevision] = useState(0);
   const [leaderboardWeek, setLeaderboardWeek] = useState(() => scoreboardWeek(new Date()));
   const [weeklyActivePlayers, setWeeklyActivePlayers] = useState<number | null>(null);
@@ -147,6 +162,7 @@ export default function Game() {
     const pickWindowData = pickWindow.data as PickWindow | null;
     const w = pickWindowData?.active_week || pickingWeek(new Date());
     const scoreWeek = scoreboardWeek(new Date());
+    const season = displayedSeason(w);
     if (leaderboardWeekRef.current !== scoreWeek) {
       leaderboardWeekRef.current = scoreWeek;
       setLeaderboardWeek(scoreWeek);
@@ -163,8 +179,11 @@ export default function Game() {
     if (weekChanged) {
       weekRef.current = w;
       setWeek(w);
+      setSurvivorStatus(null);
+      setSurvivorDraft(undefined);
+      setSurvivorUnavailable(false);
     }
-    const [cats, ws, ev, lb, sl, profiles, lineupStatus, seasonStatsRows, finalization, dailyStatus, priorTopics, currentTopics, scoreFinalization, scoreWeekSettings, scoreTopics, scoreLines, scoreLineupStatus, seasonParticipants, busTotal] =
+    const [cats, ws, ev, lb, sl, profiles, lineupStatus, seasonStatsRows, finalization, dailyStatus, priorTopics, currentTopics, scoreFinalization, scoreWeekSettings, scoreTopics, scoreLines, scoreLineupStatus, seasonParticipants, busTotal, survivor] =
       await Promise.all([
       db
         .from("categories")
@@ -182,7 +201,7 @@ export default function Game() {
       db
         .from("season_scores")
         .select("username,avatar_url,score,user_id")
-        .eq("season_start", FIRST_SEASON_START)
+        .eq("season_start", season.start)
         .order("score", { ascending: false })
         .limit(1000),
       db
@@ -199,6 +218,7 @@ export default function Game() {
       db
         .from("season_player_stats")
         .select("user_id,weeks_played,longest_streak,highest_weekly_score,average_weekly_score,best_week,two_hundred_point_weeks")
+        .eq("season_start", season.start)
         .limit(1000),
       db.from("finalized_weeks").select("scores_finalized_at")
         .eq("week_id", w).maybeSingle(),
@@ -213,11 +233,18 @@ export default function Game() {
       db.from("daily_scoring_lines").select("category_id,quantity").eq("week_id", scoreWeek),
       db.from("weekly_lineup_status").select("user_id")
         .eq("week_id", scoreWeek).eq("allocated_points", 100).limit(1000),
-      loadSeasonParticipants(db, FIRST_SEASON_START, FIRST_SEASON_END),
+      loadSeasonParticipants(db, season.start, season.end),
       w === STUFF_A_BUS_WEEK
         ? db.from("stuff_a_bus_totals").select("buses").eq("week_id", w).maybeSingle()
         : Promise.resolve({ data: null }),
+      u && hasScheduledPlay(w)
+        ? db.rpc("survivor_pick_status", { p_week: w }).maybeSingle()
+        : { data: null, error: null },
     ]);
+    if (weekRef.current !== w) return;
+    setSurvivorUnavailable(Boolean(survivor.error));
+    if (!survivor.error) setSurvivorStatus(survivor.data as SurvivorPickStatus | null);
+    if (hydratePicks || weekChanged) setSurvivorDraft(undefined);
     setPreviousTopicNames(priorTopics.error ? null :
       new Set((priorTopics.data || []).map((topic) => topic.topic_name.trim().toLowerCase())));
     const todayStatus = dailyStatus.data as DailyScoringStatus | null;
@@ -453,6 +480,7 @@ export default function Game() {
       db.removeChannel(channel);
     };
   }, []);
+  const season = displayedSeason(week);
   const stuffABus = week === STUFF_A_BUS_WEEK;
   const seasonBreak = !hasScheduledPlay(week);
   const allocationCategories = categories.filter(
@@ -537,28 +565,38 @@ export default function Game() {
     setBreakdownLoading(false);
   }
   async function save() {
+    if (saveInProgress.current) return;
+    saveInProgress.current = true;
+    setSaving(true);
     setMessage("");
     const body: Pick[] = allocationCategories.map((c) => ({
       category_id: c.id,
       points: picks[c.id] || 0,
     }));
-    const response = await fetch("/api/picks", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        week,
-        picks: body,
-        birthday_guess: birthdayGuess,
-      }),
-    });
-    const data = await response.json();
-    setMessage(
-      response.ok
-        ? stuffABus ? "Lineup and Stuff-A-Bus guess saved successfully." : "Lineup and birthday guess saved successfully."
-        : data.error || "Unable to save",
-    );
-    if (response.ok) {
-      await load({ showLoading: false, hydratePicks: true });
+    const survivorChange = survivorStatus?.eligible && !survivorUnavailable ? survivorDraft : undefined;
+    try {
+      const response = await fetch("/api/picks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          week,
+          picks: body,
+          birthday_guess: birthdayGuess,
+          survivor_category: survivorChange,
+        }),
+      });
+      const data = await response.json();
+      const guess = stuffABus ? "Stuff-A-Bus guess" : "birthday guess";
+      const saved = survivorChange === undefined ? `Lineup and ${guess}` : `Lineup, ${guess}, and Survivor selection`;
+      setMessage(response.ok ? `${saved} saved successfully.` : data.error || "Unable to save");
+      if (response.ok) {
+        await load({ showLoading: false, hydratePicks: true });
+      }
+    } catch {
+      setMessage("Unable to save your picks. Please try again.");
+    } finally {
+      setSaving(false);
+      saveInProgress.current = false;
     }
   }
   return (
@@ -569,7 +607,7 @@ export default function Game() {
         per week · 25 points maximum per category
       </p>
       <div className="grid">
-        <PersonalScores userId={user} revision={scoreRevision}
+        <PersonalScores userId={user} revision={scoreRevision} season={season}
           seasonRank={currentSeasonRank} seasonPlayers={seasonLeaders.length} />
         <div className="panel">
           <div className="muted">LINEUP STATUS</div>
@@ -591,7 +629,7 @@ export default function Game() {
             : "Today’s scoring has not yet been completed."}
         </strong>
       </div>}
-      {!seasonBreak && <WeeklyRecap userId={user} finalized={bonusFinalized} />}
+      {!seasonBreak && <WeeklyRecap userId={user} finalized={bonusFinalized} season={season} />}
       <div className="tabs">
         <button
           className={tab === "picks" ? "active" : ""}
@@ -629,7 +667,7 @@ export default function Game() {
       ) : tab === "picks" && seasonBreak ? (
         <div className="panel">
           <h2>Season break</h2>
-          {week < STUFF_A_BUS_WEEK ? <p>Stuff-A-Bus picks open Friday, Nov. 27 at 5 p.m. Eastern.</p> : <p>Picks will reopen when the next season is scheduled.</p>}
+          {week < STUFF_A_BUS_WEEK ? <p>Stuff-A-Bus picks open Friday, Nov. 27 at 5 p.m. Eastern.</p> : week < SECOND_SEASON_START ? <p>Season Two picks open Friday, January 1 at 5 p.m. Eastern.</p> : <p>Picks will reopen when the next season is scheduled.</p>}
         </div>
       ) : tab === "picks" ? (
         <div className="panel">
@@ -747,12 +785,38 @@ export default function Game() {
               </p>
             </div>
           )}
+          {survivorStatus && (survivorStatus.eligible || survivorStatus.selected_category) && (
+            <div className="survivor-pick">
+              <label htmlFor="survivor-topic"><strong>Survivor pick</strong> <span className="muted">(optional)</span></label>
+              <select
+                id="survivor-topic"
+                value={survivorChoice ?? ""}
+                disabled={loading || saving || locked || survivorUnavailable || !survivorStatus.eligible}
+                onChange={(event) => setSurvivorDraft(event.target.value || null)}
+                aria-describedby="survivor-pick-help"
+              >
+                <option value="">No Survivor pick</option>
+                {survivorChoice && !allocationCategories.some((topic) => topic.id === survivorChoice) &&
+                  <option value={survivorChoice}>Previously saved topic</option>}
+                {allocationCategories.map((topic) => (
+                  <option key={topic.id} value={topic.id} disabled={survivorStatus.used_categories.includes(topic.id)}>
+                    {topic.name}{survivorStatus.used_categories.includes(topic.id) ? " (already used)" : ""}
+                  </option>
+                ))}
+              </select>
+              <p className="muted" id="survivor-pick-help">
+                Pick one topic to happen this week. Each topic can be used once per season. <a href="/survivor">Survivor rules and standings</a>
+              </p>
+              {survivorUnavailable && <p role="status" className="muted">Survivor picks are temporarily unavailable.</p>}
+            </div>
+          )}
           <div className="row">
             <strong>{Math.max(0, 100 - total)} points remaining</strong>
             <button
               disabled={
                 !user ||
                 loading ||
+                saving ||
                 locked ||
                 total !== 100 ||
                 allocationCategories.length < 4 ||
@@ -760,7 +824,7 @@ export default function Game() {
               }
               onClick={save}
             >
-              Save lineup
+              {saving ? "Saving…" : "Save lineup"}
             </button>
           </div>
           {message && (
@@ -782,8 +846,7 @@ export default function Game() {
           </p>}
           {tab === "season" && (
             <p className="muted season-leaderboard-dates">
-              Season One: {formatDate(FIRST_SEASON_START)} through{" "}
-              {formatDate(FIRST_SEASON_END)}
+              {season.label} · {formatDate(season.start)} through {formatDate(season.end)}
               <br />Season points are added when each week is finalized.
             </p>
           )}
@@ -984,7 +1047,7 @@ export default function Game() {
                   <p className="muted season-stats-note">No official season weeks played yet.</p>
                 )}
                 <p className="muted season-stats-note">
-                  Season One: {formatDate(FIRST_SEASON_START)} through {formatDate(FIRST_SEASON_END)}
+                  {season.label} · {formatDate(season.start)} through {formatDate(season.end)}
                 </p>
               </section>
             )}

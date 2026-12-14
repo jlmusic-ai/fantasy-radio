@@ -1,15 +1,15 @@
 "use client";
 import { useEffect, useState } from "react";
 import { browserClient } from "../lib/supabase";
-import { calendarScoreWeek, defaultLockAt, FIRST_SEASON_START, FIRST_SEASON_END, formatDate, STUFF_A_BUS_WEEK } from "../lib/game";
+import { calendarScoreWeek, defaultLockAt, formatDate, STUFF_A_BUS_WEEK } from "../lib/game";
 import ShareScore from "./share-score";
 import SeasonTrophy from "./season-trophy";
 
 type WeekScore = { week_id: string; score: number };
 type Card = { userId: string | null; week: string; username: string; score: number; lineup: number; bonus: number; finalized: boolean; submitted: boolean; rank: number; tied: boolean; players: number };
 
-export default function PersonalScores({ userId, revision, seasonRank, seasonPlayers }: {
-  userId: string | null; revision: number; seasonRank: number; seasonPlayers: number;
+export default function PersonalScores({ userId, revision, seasonRank, seasonPlayers, season }: {
+  userId: string | null; revision: number; seasonRank: number; seasonPlayers: number; season: { label: string; start: string; end: string };
 }) {
   const [week, setWeek] = useState(() => calendarScoreWeek(new Date()));
   const [card, setCard] = useState<Card | null>(null);
@@ -28,7 +28,7 @@ export default function PersonalScores({ userId, revision, seasonRank, seasonPla
         db.from("weekly_scores").select("user_id,score").eq("week_id", week).order("score", { ascending: false }).limit(1000),
         db.from("weekly_lineup_status").select("user_id,allocated_points").eq("week_id", week).limit(1000),
         db.from("finalized_weeks").select("week_id").not("scores_finalized_at", "is", null)
-          .gte("week_id", FIRST_SEASON_START).lte("week_id", FIRST_SEASON_END).order("week_id", { ascending: false }).limit(52),
+          .gte("week_id", season.start).lte("week_id", season.end).order("week_id", { ascending: false }).limit(52),
         db.from("picks").select("category_id,points").eq("week_id", week).eq("user_id", userId),
         db.from("daily_scoring_lines").select("category_id,quantity").eq("week_id", week),
         db.from("profiles").select("username").eq("id", userId).single(),
@@ -64,7 +64,7 @@ export default function PersonalScores({ userId, revision, seasonRank, seasonPla
     }
     void load();
     return () => { cancelled = true; };
-  }, [userId, week, revision]);
+  }, [userId, week, revision, season]);
 
   const current = card?.week === week && card.userId === userId ? card : null;
   const bonusName = week === STUFF_A_BUS_WEEK ? "Bus bonus" : "Birthday bonus";
@@ -91,7 +91,7 @@ export default function PersonalScores({ userId, revision, seasonRank, seasonPla
     </>}
     <details className="personal-score-history">
       <summary>Your scores over time</summary>
-      <p className="muted">Season 1 · {formatDate(FIRST_SEASON_START)}–{formatDate(FIRST_SEASON_END)} · Finalized weeks only</p>
+      <p className="muted">{season.label} · {formatDate(season.start)}–{formatDate(season.end)} · Finalized weeks only</p>
       {history.length ? <>
         <div className="score-history-summary"><strong>{history.reduce((sum, row) => sum + row.score, 0)} season points</strong><span>Best week: {Math.max(...history.map((row) => row.score))} pts</span></div>
         <ol className="score-history-list">{history.map((row) => <li key={row.week_id}><span>Week beginning {formatDate(row.week_id)}</span><strong>{row.score} pts</strong></li>)}</ol>

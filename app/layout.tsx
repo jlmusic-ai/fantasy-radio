@@ -32,6 +32,7 @@ export default async function Layout({
             {user && <a href="/">Play</a>}
             {user && <a href="/stats">Stats</a>}
             {user && <a href="/rivalries">Rivalries</a>}
+            {user && <a href="/survivor">Survivor</a>}
             <a href="/rules">Rules</a>
             <a href="/updates">Updates</a>
             {isCommissioner && (

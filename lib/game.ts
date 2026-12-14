@@ -8,8 +8,28 @@ export const STUFF_A_BUS_TOPIC = "Stuff-A-Bus: Buses Stuffed";
 export const STUFF_A_BUS_PICK_OPEN = "2026-11-27T22:00:00Z";
 export const STUFF_A_BUS_END = "2026-12-05T05:00:00Z";
 
+export const SECOND_SEASON_START = "2027-01-04";
+export const SECOND_SEASON_FINALE = "2027-02-22";
+export const SECOND_SEASON_END = "2027-02-26";
+export const SECOND_SEASON_PICK_OPEN = "2027-01-01T22:00:00Z";
+
+export const FIRST_SEASON = { label: "Season One", start: FIRST_SEASON_START, end: FIRST_SEASON_END };
+export const SECOND_SEASON = { label: "Season Two", start: SECOND_SEASON_START, end: SECOND_SEASON_END };
+
+export function numberedSeason(week: string) {
+  return [FIRST_SEASON, SECOND_SEASON].find(({ start, end }) => week >= start && week <= end);
+}
+
+export function displayedSeason(week: string) {
+  return week >= SECOND_SEASON_START ? SECOND_SEASON : FIRST_SEASON;
+}
+
+export function seasonWeekNumber(week: string, start: string) {
+  return Math.floor((Date.parse(week) - Date.parse(start)) / 604_800_000) + 1;
+}
+
 export function hasScheduledPlay(week: string) {
-  return week < BREAK_WEEK || week === STUFF_A_BUS_WEEK;
+  return week < BREAK_WEEK || week === STUFF_A_BUS_WEEK || Boolean(numberedSeason(week));
 }
 
 export function formatDate(value: string) {
@@ -91,9 +111,7 @@ export function defaultLockAt(week: string) {
   return new Date(guess.getTime() - offset * 60000).toISOString();
 }
 export function seasonStart(week: string) {
-  return week >= FIRST_SEASON_START && week <= FIRST_SEASON_END
-    ? FIRST_SEASON_START
-    : week;
+  return numberedSeason(week)?.start ?? week;
 }
 export function validPicks(
   picks: { category_id: string; points: number }[],
