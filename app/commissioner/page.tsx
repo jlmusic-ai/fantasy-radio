@@ -79,6 +79,7 @@ function DatePicker({
 export default function Commissioner() {
   const db = browserClient();
   const [allowed, setAllowed] = useState(false),
+    [removed, setRemoved] = useState<Category[]>([]),
     [categories, setCategories] = useState<Category[]>([]),
     [week, setWeek] = useState(pickingWeek(new Date())),
     [weekMsg, setWeekMsg] = useState(""),
@@ -105,13 +106,19 @@ export default function Commissioner() {
     const [c, savedWeek] = await Promise.all([
       db
         .from("categories")
-        .select("id,name,lineup_subtitle,scoring_type,display_order")
-        .eq("active", true)
+        .select("id,name,lineup_subtitle,scoring_type,display_order,active")
         .order("display_order")
         .order("name"),
       db.from("weeks").select("lock_at").eq("id", week).maybeSingle(),
     ]);
-    setCategories(c.data || []);
+    if (c.error) {
+      setTopicMsg("Could not load lineup topics. Please refresh.");
+      return;
+    }
+    const rows: (Category & { active: boolean })[] = c.data;
+    setCategories(rows.filter(item => item.active));
+    setRemoved(rows.filter(item => !item.active && item.scoring_type === "allocation")
+      .sort((a, b) => a.name.localeCompare(b.name)));
     setLock(
       savedWeek.data?.lock_at
         ? formatPittsburghDateTime(savedWeek.data.lock_at)
@@ -173,19 +180,49 @@ export default function Commissioner() {
       .from("categories")
       .update({ name, lineup_subtitle: item.lineup_subtitle.trim() })
       .eq("id", item.id);
-    setTopicMsg(error ? error.message : "Weekly lineup topic saved.");
+    setTopicMsg(error?.code === "23505" ? "That name is already in use. Check the lineup and Removed topics." : error ? error.message : "Weekly lineup topic saved.");
     if (!error) load();
   }
+  const matchingRemoved = removed.find(item =>
+    item.name.trim().toLowerCase() === newTopicName.trim().toLowerCase()
+  );
+  const nextOrder = Math.max(0, ...categories.map(item => item.display_order)) + 10;
+
+  async function restoreTopic(item: Category) {
+    if (addingTopic || removingTopic) return;
+    setAddingTopic(true);
+    setTopicMsg("");
+    const { data, error } = await db.from("categories")
+      .update({ active: true, display_order: nextOrder })
+      .eq("id", item.id).eq("active", false).eq("scoring_type", "allocation")
+      .select("id").maybeSingle();
+    if (error) {
+      setTopicMsg(error.message);
+    } else {
+      if (matchingRemoved?.id === item.id) {
+        setNewTopicName("");
+        setNewTopicSubtitle("");
+      }
+      setTopicMsg(data ? `“${item.name}” restored at the end of the lineup.` :
+        "This topic is no longer available to restore.");
+      await load();
+    }
+    setAddingTopic(false);
+  }
+
   async function addTopic() {
     const name = newTopicName.trim();
     if (!name) {
       setTopicMsg("Topic name is required.");
       return;
     }
+    if (matchingRemoved) return restoreTopic(matchingRemoved);
+    if (categories.some(item => item.name.trim().toLowerCase() === name.toLowerCase())) {
+      setTopicMsg("That topic is already in the lineup.");
+      return;
+    }
     setAddingTopic(true);
     setTopicMsg("");
-    const nextOrder =
-      Math.max(0, ...categories.map((item) => item.display_order)) + 10;
     const { error } = await db.from("categories").insert({
       name,
       description: "",
@@ -196,7 +233,7 @@ export default function Commissioner() {
     });
     setAddingTopic(false);
     if (error) {
-      setTopicMsg(error.message);
+      setTopicMsg(error.code === "23505" ? "That name is already in use. Check the lineup and Removed topics." : error.message);
       return;
     }
     setNewTopicName("");
@@ -315,13 +352,28 @@ export default function Commissioner() {
             />
           </label>
           <button
-            disabled={addingTopic || !newTopicName.trim()}
+            disabled={addingTopic || Boolean(removingTopic) || !newTopicName.trim()}
             onClick={addTopic}
           >
-            {addingTopic ? "Adding…" : "Add topic"}
+            {addingTopic ? "Working…" : matchingRemoved ? "Restore topic" : "Add topic"}
           </button>
         </div>
-        {topicMsg && <p>{topicMsg}</p>}
+        {matchingRemoved && <p>This topic was removed. Restoring it keeps its original subtitle. You can edit it afterward.</p>}
+        {topicMsg && <p role="status">{topicMsg}</p>}
+        {removed.length > 0 && (
+          <details className="topic-editor">
+            <summary style={{ cursor: "pointer" }}><strong>Removed topics ({removed.length})</strong></summary>
+            <p>Restore a topic at the end of the lineup with its original subtitle. Past scores stay the same.</p>
+            {removed.map(item => (
+              <div className="topic-editor" key={item.id}>
+                <strong>{item.name}</strong>
+                {item.lineup_subtitle && <p>{item.lineup_subtitle}</p>}
+                <button type="button" disabled={addingTopic || Boolean(removingTopic)}
+                  onClick={() => void restoreTopic(item)}>Restore topic</button>
+              </div>
+            ))}
+          </details>
+        )}
         {categories.map((item, index) => (
           <div className="topic-editor" key={item.id}>
             <label>
