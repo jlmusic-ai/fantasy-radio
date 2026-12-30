@@ -10,7 +10,7 @@ export default async function SeasonAnnouncements() {
   const nextSeason = upcoming ? <section className="panel" aria-label="Season Two schedule">
     <h2>Season Two starts January 4</h2>
     <p>Eight weeks of Mooberball, January 4–February 26. Week 1 picks open Friday, January 1 at 5 p.m. Eastern.</p>
-    <p>Make your regular picks and an optional Survivor pick. Rivalries return after the Monday lock.</p>
+    <p>🔥 New for Season Two! Pick the week’s most frequent topic for a 50-point Hot Topic Bonus. Ties count. Survivor is a separate, optional pick. Rivalries return after the Monday lock.</p>
   </section> : null;
   const secret = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!secret) return nextSeason;

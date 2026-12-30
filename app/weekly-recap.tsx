@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { browserClient } from "../lib/supabase";
-import { formatDate } from "../lib/game";
+import { hotTopicWeek, formatDate } from "../lib/game";
 
 type Player = { user_id: string; score: number; profiles: { username: string } | null };
 type JoinedPlayer = Omit<Player, "profiles"> & { profiles: { username: string }[] | { username: string } | null };
@@ -25,6 +25,7 @@ type Recap = {
   tiedWinners: number;
   mover: { name: string; places: number } | null;
   standout: Detail | null;
+  hot: { topic_name: string; earned: number } | null;
   birthday: Detail | null;
   myScore: number | null;
   myRank: number | null;
@@ -64,7 +65,7 @@ export default function WeeklyRecap({ userId, finalized, season }: { userId: str
       const previousMonday = new Date(`${week}T12:00:00Z`);
       previousMonday.setUTCDate(previousMonday.getUTCDate() - 7);
       const previousWeek = previousMonday.toISOString().slice(0, 10);
-      const [current, previous, bestPick, bestBonus, ownDetails, priorBest] = await Promise.all([
+      const [current, previous, bestPick, bestBonus, ownDetails, priorBest, hotPick] = await Promise.all([
         db.from("weekly_score_snapshots")
           .select("user_id,score,profiles!inner(username)").eq("week_id", week)
           .eq("profiles.hide_from_leaderboards", false)
@@ -94,9 +95,11 @@ export default function WeeklyRecap({ userId, finalized, season }: { userId: str
             .eq("user_id", userId).in("week_id", priorFinalizedWeeks)
             .order("score", { ascending: false }).limit(1).maybeSingle()
           : Promise.resolve({ data: null, error: null }),
+        hotTopicWeek(week) && userId ? db.from("hot_topic_picks").select("topic_name,earned")
+          .eq("week_id",week).eq("user_id",userId).maybeSingle() : Promise.resolve({data:null,error:null}),
       ]);
       if (cancelled) return;
-      if ([current, previous, bestPick, bestBonus, ownDetails, priorBest].some((result) => result.error)) {
+      if ([current, previous, bestPick, bestBonus, ownDetails, priorBest, hotPick].some((result) => result.error)) {
         setError("Weekly recap is unavailable right now."); setLoading(false); return;
       }
       const normalizePlayers = (rows: JoinedPlayer[]): Player[] => rows.map((row) => ({
@@ -120,6 +123,7 @@ export default function WeeklyRecap({ userId, finalized, season }: { userId: str
         tiedWinners: players.filter((player) => player.score === players[0].score).length,
         mover: climber ? { name: climber.name, places: climber.places } : null,
         standout: bestPick.data ? { ...bestPick.data, profiles: joinedProfile(bestPick.data.profiles) } as Detail : null,
+        hot: hotPick.data,
         birthday: bestBonus.data ? { ...bestBonus.data, profiles: joinedProfile(bestBonus.data.profiles) } as Detail : null,
         myScore: myRankIndex >= 0 ? players[myRankIndex].score : null,
         myRank: myRankIndex >= 0 ? myRankIndex + 1 : null,
@@ -150,7 +154,9 @@ export default function WeeklyRecap({ userId, finalized, season }: { userId: str
           <div><span>🏆 Weekly winner{recap.tiedWinners > 1 ? " (tie)" : ""}</span><strong>{name(recap.winner)}</strong><small>{recap.winner.score} points</small></div>
           <div><span>📈 Biggest climb</span><strong>{recap.mover?.name || "—"}</strong><small>{recap.mover ? `Up ${recap.mover.places} ${recap.mover.places === 1 ? "place" : "places"} from last week` : "No returning player climbed yet"}</small></div>
           <div><span>🎯 Strongest pick</span><strong>{recap.standout ? name(recap.standout) : "—"}</strong><small>{recap.standout ? `${recap.standout.earned} points · ${recap.standout.topic_name}` : "No points earned on lineup topics"}</small></div>
-          <div><span>🎂 Birthday bonus leader</span><strong>{recap.birthday ? name(recap.birthday) : "—"}</strong><small>{recap.birthday ? `${recap.birthday.earned} bonus points · guessed ${recap.birthday.guess}, actual ${recap.birthday.occurrences}` : "No birthday guesses"}</small></div>
+          {hotTopicWeek(recap.week)
+            ? <div><span>🔥 Your Hot Topic Bonus</span><strong>{recap.hot?.topic_name || "No pick"}</strong><small>{recap.hot?.earned ?? 0} bonus points</small></div>
+            : <div><span>🎂 Birthday bonus leader</span><strong>{recap.birthday ? name(recap.birthday) : "—"}</strong><small>{recap.birthday ? `${recap.birthday.earned} bonus points · guessed ${recap.birthday.guess}, actual ${recap.birthday.occurrences}` : "No birthday guesses"}</small></div>}
         </div>
         {recap.myScore !== null && <div className="recap-my-score">
           <div><strong>Your week: {recap.myScore} points</strong><span className="muted">Rank #{recap.myRank} · {recap.winner.score - recap.myScore} points behind the lead</span></div>
@@ -165,6 +171,7 @@ export default function WeeklyRecap({ userId, finalized, season }: { userId: str
             <span>{line.scoring_type === "closest_guess" ? `Guess ${line.guess}` : line.allocated_points}</span>
             <span>{line.occurrences}</span><strong>{line.earned}</strong>
           </div>)}
+          {recap.hot && <div className="weekly-breakdown-row"><strong>🔥 Hot Topic Bonus</strong><span style={{gridColumn:"span 2"}}>{recap.hot.topic_name}</span><strong>{recap.hot.earned}</strong></div>}
           <div className="weekly-breakdown-total"><strong>Official weekly score</strong><strong>{recap.myScore} pts</strong></div>
           {recap.myDetails.some((line) => line.scoring_type === "closest_guess") &&
             <p className="muted recap-note">Birthday bonus: an exact guess earns 50 points; each number away subtracts 2, with a minimum of 5.</p>}

@@ -1116,3 +1116,17 @@ table:has(.player-cell) td:last-child {
 .survivor-pick { display: grid; gap: 8px; margin: 16px 0; }
 .survivor-pick select { width: min(100%, 420px); }
 .survivor-pick p { margin: 0; }
+.hot-topic {
+  margin: 18px 0;
+  padding: 16px;
+  border: 1px solid #ff8b37;
+  border-radius: 14px;
+  background: linear-gradient(115deg,#481d13,#1b1517 78%);
+  color: #fff5e4;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hot-topic h3, .hot-topic label strong { color: #ffbd50; margin: 0; }
+.hot-topic .row { flex-wrap: nowrap; gap: 12px; padding: 8px 0; border-top: 1px solid #ffffff24; }
+.hot-topic select { min-width: 0; max-width: 100%; }
+.hot-topic small { color: #f0cebd; }

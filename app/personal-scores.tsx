@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { browserClient } from "../lib/supabase";
-import { calendarScoreWeek, defaultLockAt, formatDate, STUFF_A_BUS_WEEK } from "../lib/game";
+import { hotTopicWeek, calendarScoreWeek, defaultLockAt, formatDate, STUFF_A_BUS_WEEK } from "../lib/game";
 import ShareScore from "./share-score";
 import SeasonTrophy from "./season-trophy";
 
@@ -24,7 +24,7 @@ export default function PersonalScores({ userId, revision, seasonRank, seasonPla
     let cancelled = false;
     async function load() {
       const db = browserClient();
-      const [scores, status, finalized, picks, lines, profile, details, currentFinal] = await Promise.all([
+      const [scores, status, finalized, picks, lines, profile, details, currentFinal, hotPick] = await Promise.all([
         db.from("weekly_scores").select("user_id,score").eq("week_id", week).order("score", { ascending: false }).limit(1000),
         db.from("weekly_lineup_status").select("user_id,allocated_points").eq("week_id", week).limit(1000),
         db.from("finalized_weeks").select("week_id").not("scores_finalized_at", "is", null)
@@ -34,9 +34,11 @@ export default function PersonalScores({ userId, revision, seasonRank, seasonPla
         db.from("profiles").select("username").eq("id", userId).single(),
         db.from("weekly_score_details").select("scoring_type,earned").eq("week_id", week).eq("user_id", userId),
         db.from("finalized_weeks").select("scores_finalized_at").eq("week_id", week).maybeSingle(),
+        hotTopicWeek(week) ? db.from("hot_topic_picks").select("earned").eq("week_id",week).eq("user_id",userId).maybeSingle()
+          : Promise.resolve({data:null,error:null}),
       ]);
       if (cancelled) return;
-      if (!profile.data || [scores, status, finalized, picks, lines, profile, details, currentFinal].some((r) => r.error)) {
+      if (!profile.data || [scores, status, finalized, picks, lines, profile, details, currentFinal, hotPick].some((r) => r.error)) {
         setError("Your score card and history could not be refreshed. Please try again shortly."); return;
       }
       const finalWeeks = (finalized.data || []).map((row) => row.week_id);
@@ -55,7 +57,7 @@ export default function PersonalScores({ userId, revision, seasonRank, seasonPla
       const lineup = isFinal
         ? (details.data || []).filter((line) => line.scoring_type === "allocation").reduce((sum, line) => sum + line.earned, 0)
         : (picks.data || []).reduce((sum, pick) => sum + pick.points * (counts.get(pick.category_id) || 0), 0);
-      const bonus = isFinal ? (details.data || []).filter((line) => line.scoring_type === "closest_guess").reduce((sum, line) => sum + line.earned, 0) : 0;
+      const bonus = hotTopicWeek(week) ? (hotPick.data?.earned ?? 0) : isFinal ? (details.data || []).filter((line) => line.scoring_type === "closest_guess").reduce((sum, line) => sum + line.earned, 0) : 0;
       const score = own?.score ?? saved.data?.find((row) => row.week_id === week)?.score ?? lineup + bonus;
       setCard({ userId, week, username: profile.data.username, score, lineup, bonus, finalized: isFinal,
         submitted: eligible.has(userId), rank: own ? participants.findIndex((row) => row.score === own.score) + 1 : 0,
@@ -67,8 +69,8 @@ export default function PersonalScores({ userId, revision, seasonRank, seasonPla
   }, [userId, week, revision, season]);
 
   const current = card?.week === week && card.userId === userId ? card : null;
-  const bonusName = week === STUFF_A_BUS_WEEK ? "Bus bonus" : "Birthday bonus";
-  const bonusStatus = current?.finalized ? `${current.bonus} ${bonusName.toLowerCase()}` : `${bonusName} pending`;
+  const bonusName = hotTopicWeek(week) ? "Hot Topic Bonus" : week === STUFF_A_BUS_WEEK ? "Bus bonus" : "Birthday bonus";
+  const bonusStatus = current?.finalized ? `${bonusName} +${current.bonus}` : `${bonusName} pending`;
   const locked = Date.now() >= new Date(defaultLockAt(week)).getTime();
   const playerCount = current?.players ?? 0;
   const weeklyRank = current?.rank ? `${current.tied || (current.score === 0 && playerCount > 1) ? "Tied for " : ""}#${current.rank} of ${playerCount}` : "No submitted lineup";

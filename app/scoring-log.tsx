@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { browserClient } from "../lib/supabase";
-import { formatDate, STUFF_A_BUS_WEEK } from "../lib/game";
+import { hotTopicWeek, formatDate, STUFF_A_BUS_WEEK } from "../lib/game";
 
 type CompletedDay = { scoring_date: string; week_id: string; commissioner_note: string; podcast_episode_title: string | null };
 type DailyLine = {
@@ -123,7 +123,7 @@ export default function ScoringLog({ currentWeek }: { currentWeek: string }) {
         <p><strong>Stuff-A-Bus final total</strong> · {busTotal} {busTotal === 1 ? "bus" : "buses"} stuffed</p>
       )}
       {selectedDays.length > 0 && selectedWeek !== STUFF_A_BUS_WEEK && (
-        <p className="muted scoring-history-note">Birthday bonus points are awarded when the week is finalized.</p>
+        <p className="muted scoring-history-note">{hotTopicWeek(selectedWeek) ? "Hot Topic Bonus points" : "Birthday bonus points"} are awarded when the week is finalized.</p>
       )}
     </section>
   );

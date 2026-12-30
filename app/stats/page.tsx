@@ -79,7 +79,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
     const topics = new Map<string, { id: string; name: string; count: number; birthday: boolean }>();
     for (const line of weekLines) {
       // A topic can be renamed during a season. Keep every scored name intact.
-      const key = JSON.stringify([line.category_id, line.topic_name]);
+      const key = season.start === SECOND_SEASON.start ? line.category_id : JSON.stringify([line.category_id, line.topic_name]);
       const current = topics.get(key);
       topics.set(key, {
         id: key,

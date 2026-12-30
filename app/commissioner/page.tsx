@@ -119,7 +119,7 @@ export default function Commissioner() {
       return;
     }
     const rows: (Category & { active: boolean })[] = c.data;
-    setCategories(rows.filter(item => item.active));
+    setCategories(rows.filter(item => item.active && item.scoring_type === "allocation"));
     setRemoved(rows.filter(item => !item.active && item.scoring_type === "allocation")
       .sort((a, b) => a.name.localeCompare(b.name)));
     setLock(

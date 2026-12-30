@@ -19,7 +19,7 @@ export default async function RulesContent() {
   const { data } = await db
     .from("categories")
     .select("name")
-    .eq("active", true)
+    .eq("active", true).eq("scoring_type", "allocation")
     .order("display_order");
   const topics = pickRandomTopics((data || []).map((topic) => topic.name), 4);
 
@@ -89,14 +89,12 @@ export default async function RulesContent() {
             </span>
           </li>
           <li>
-            <strong>Make your Bob&apos;s Birthday Wishes prediction.</strong>
+            <strong>🔥 Pick your Hot Topic Bonus for Season Two.</strong>
             <span>
-              Guess how many times Bob will be wished a happy birthday that
-              week. An exact guess earns 50 bonus points. Each number away from
-              the correct total subtracts two points, down to a minimum of
-              five. Guesses above or below the total follow the same rule.
-              The commissioner awards the bonus when finalizing the week’s
-              scores. This prediction does not use any of your 100 lineup points.
+              Choose the topic you think will happen most often this week, even if you gave it zero points.
+              When the week closes, every pick tied for the highest positive count earns 50 extra points.
+              Days off don’t count. If nothing happens, nobody earns the bonus.
+              This pick is separate from Survivor and costs none of your 100 lineup points.
             </span>
           </li>
           <li>

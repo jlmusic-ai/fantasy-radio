@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { browserClient } from "../lib/supabase";
 import {
-  birthdayBonus,
+  hotTopicWeek, birthdayBonus,
   calendarScoreWeek,
   defaultLockAt,
   displayedSeason,
@@ -35,7 +35,7 @@ type Category = {
 type Pick = { category_id: string; points: number; topic_name?: string };
 type PickWithTopic = Pick & { categories: { name: string } | { name: string }[] | null };
 type FrozenLine = { category_id: string; topic_name: string; scoring_type: string; allocated_points: number; occurrences: number; earned: number; guess: number | null };
-type WeeklyBreakdown = { picks: Pick[]; guess: number | null; occurrenceCounts?: Record<string, number>; frozen?: FrozenLine[] };
+type WeeklyBreakdown = { hot?: { topic_name: string; earned: number | null } | null; picks: Pick[]; guess: number | null; occurrenceCounts?: Record<string, number>; frozen?: FrozenLine[] };
 type PlayerProfile = {
   id: string;
   username: string;
@@ -95,6 +95,8 @@ export default function Game() {
     [categories, setCategories] = useState<Category[]>([]),
     [previousTopicNames, setPreviousTopicNames] = useState<Set<string> | null>(null),
     [picks, setPicks] = useState<Record<string, number>>({}),
+    [hotPick, setHotPick] = useState(""),
+    [published, setPublished] = useState<Record<string, number>>({}),
     [birthdayGuess, setBirthdayGuess] = useState<number | null>(null),
     [officialBusTotal, setOfficialBusTotal] = useState<number | null>(null),
     [bonusFinalized, setBonusFinalized] = useState(false),
@@ -179,6 +181,7 @@ export default function Game() {
     if (weekChanged) {
       weekRef.current = w;
       setWeek(w);
+      setHotPick("");
       setSurvivorStatus(null);
       setSurvivorDraft(undefined);
       setSurvivorUnavailable(false);
@@ -298,6 +301,7 @@ export default function Game() {
     setEvents(counts);
     const publishedCounts: Record<string, number> = {};
     for (const line of scoreLines.data || []) publishedCounts[line.category_id] = (publishedCounts[line.category_id] || 0) + line.quantity;
+    setPublished(scoreLines.error ? {} : publishedCounts);
     if (!scoreLines.error) setWeeklyBreakdown((current) => current && !current.frozen
       ? { ...current, occurrenceCounts: publishedCounts } : current);
     const submittedUsers = new Set(
@@ -380,7 +384,7 @@ export default function Game() {
     setLeaders(rawLeaders.map(withSignedAvatar));
     setSeasonLeaders(rawSeasonLeaders.map(withSignedAvatar));
     if (u && (hydratePicks || weekChanged)) {
-      const [savedPicks, savedGuess] = await Promise.all([
+      const [savedPicks, savedGuess, savedHot] = await Promise.all([
         db
           .from("picks")
           .select("category_id,points")
@@ -392,8 +396,11 @@ export default function Game() {
           .eq("week_id", w)
           .eq("user_id", u.id)
           .maybeSingle(),
+        hotTopicWeek(w) ? db.from("hot_topic_picks").select("category_id")
+          .eq("week_id", w).eq("user_id", u.id).maybeSingle() : Promise.resolve({data:null,error:null}),
       ]);
-      if (savedPicks.error || savedGuess.error) {
+      if (weekRef.current !== w) return;
+      if (savedPicks.error || savedGuess.error || savedHot.error) {
         setMessage(
           "Your saved lineup could not be refreshed. The displayed points have been retained.",
         );
@@ -403,6 +410,7 @@ export default function Game() {
           (p) => (values[p.category_id] = p.points),
         );
         setPicks(values);
+        setHotPick(savedHot.data?.category_id || "");
         setBirthdayGuess(savedGuess.data?.guess ?? null);
       }
     } else if (!u && weekChanged) {
@@ -481,6 +489,10 @@ export default function Game() {
     };
   }, []);
   const season = displayedSeason(week);
+  const hot = hotTopicWeek(week);
+  const ranking = leaderboardTopics.filter(t => t.scoring_type === "allocation")
+    .map(t => ({...t, count: published[t.id] || 0}))
+    .sort((a,b) => b.count - a.count || a.name.localeCompare(b.name));
   const stuffABus = week === STUFF_A_BUS_WEEK;
   const seasonBreak = !hasScheduledPlay(week);
   const allocationCategories = categories.filter(
@@ -523,13 +535,23 @@ export default function Game() {
     setWeeklyBreakdown(null);
     setBreakdownError("");
     setBreakdownLoading(true);
+    const hotResult = hotTopicWeek(leaderboardWeek)
+      ? await db.from("hot_topic_picks").select("topic_name,earned")
+        .eq("week_id",leaderboardWeek).eq("user_id",playerId).maybeSingle()
+      : { data: null, error: null };
+    if (requestId !== breakdownRequestRef.current) return;
+    if (hotResult.error) {
+      setBreakdownError("Unable to load this lineup right now.");
+      setBreakdownLoading(false);
+      return;
+    }
     if (leaderboardFinalized) {
       const snapshot = await db.from("weekly_score_details")
         .select("category_id,topic_name,scoring_type,allocated_points,occurrences,earned,guess")
         .eq("week_id", leaderboardWeek).eq("user_id", playerId);
       if (requestId !== breakdownRequestRef.current) return;
       if (snapshot.error) setBreakdownError("Unable to load this lineup right now.");
-      else setWeeklyBreakdown({ picks: [], guess: null, frozen: (snapshot.data || []) as FrozenLine[] });
+      else setWeeklyBreakdown({ hot: hotResult.data, picks: [], guess: null, frozen: (snapshot.data || []) as FrozenLine[] });
       setBreakdownLoading(false);
       return;
     }
@@ -559,7 +581,7 @@ export default function Game() {
           occurrenceCounts[line.category_id] =
             (occurrenceCounts[line.category_id] || 0) + line.quantity;
         }
-        setWeeklyBreakdown({ picks: namedPicks, guess: savedGuess.data?.guess ?? null, occurrenceCounts });
+        setWeeklyBreakdown({ hot: hotResult.data, picks: namedPicks, guess: savedGuess.data?.guess ?? null, occurrenceCounts });
       }
     }
     setBreakdownLoading(false);
@@ -581,12 +603,13 @@ export default function Game() {
         body: JSON.stringify({
           week,
           picks: body,
-          birthday_guess: birthdayGuess,
+          birthday_guess: hot ? undefined : birthdayGuess,
+          hot_topic: hot ? hotPick : undefined,
           survivor_category: survivorChange,
         }),
       });
       const data = await response.json();
-      const guess = stuffABus ? "Stuff-A-Bus guess" : "birthday guess";
+      const guess = hot ? "Hot Topic Bonus pick" : stuffABus ? "Stuff-A-Bus guess" : "birthday guess";
       const saved = survivorChange === undefined ? `Lineup and ${guess}` : `Lineup, ${guess}, and Survivor selection`;
       setMessage(response.ok ? `${saved} saved successfully.` : data.error || "Unable to save");
       if (response.ok) {
@@ -623,7 +646,7 @@ export default function Game() {
       >
         <strong>
           {bonusFinalized
-            ? stuffABus ? "This week’s scores are final, including the Stuff-A-Bus bonus." : "This week’s scores are final, including the birthday bonus."
+            ? hot ? "This week’s scores are final, including the Hot Topic Bonus." : stuffABus ? "This week’s scores are final, including the Stuff-A-Bus bonus." : "This week’s scores are final, including the birthday bonus."
             : dailyScoringComplete
             ? "Today’s scoring is complete."
             : "Today’s scoring has not yet been completed."}
@@ -742,7 +765,20 @@ export default function Game() {
               </div>
             );
           })}
-          {birthdayCategory && (
+          {hot && (
+            <section className="survivor-pick hot-topic">
+              <label htmlFor="hot-topic"><strong>🔥 Hot Topic Bonus</strong> · 50 points</label>
+              <p id="hot-help">Which topic will happen the most this week? Pick any topic, even one with zero points. All topics tied for the lead win.</p>
+              <select id="hot-topic" required aria-describedby="hot-help" value={hotPick}
+                disabled={loading || saving || locked}
+                onChange={event => setHotPick(event.target.value)}>
+                <option value="">{locked ? "No pick saved" : "Choose your Hot Topic"}</option>
+                {allocationCategories.map(t => <option value={t.id} key={t.id}>{t.name}</option>)}
+              </select>
+              <small>Scored at finalization. Your 100 lineup points and Survivor pick are separate.</small>
+            </section>
+          )}
+          {!hot && birthdayCategory && (
             <div className="panel">
               <h3 className="lineup-topic-title">
                 {birthdayCategory.name}
@@ -820,7 +856,7 @@ export default function Game() {
                 locked ||
                 total !== 100 ||
                 allocationCategories.length < 4 ||
-                birthdayGuess === null
+                (hot ? !allocationCategories.some(t => t.id === hotPick) : birthdayGuess === null)
               }
               onClick={save}
             >
@@ -844,6 +880,18 @@ export default function Game() {
               : `${weeklyActivePlayers} active ${weeklyActivePlayers === 1 ? "player" : "players"} · Picks submitted for this week`}
             {week !== leaderboardWeek && <><br />Pick-status badges show whether next week’s picks are in.</>}
           </p>}
+          {tab === "weekly" && hotTopicWeek(leaderboardWeek) && leaderboardLocked && (
+            <section className="hot-topic">
+              <h3>🔥 Hot Topic Bonus · {leaderboardFinalized ? "Final standings" : "Live standings"}</h3>
+              {ranking[0]?.count > 0 ? <>
+                <p>{leaderboardFinalized ? "Every winning pick earned 50 points." : "Counts update after each scored show. All ties for first qualify."}</p>
+                {ranking.map(t => <div key={t.id} className="row">
+                  <span>{t.count === ranking[0].count && (leaderboardFinalized ? "🏆 " : "🔥 ")}{t.name}</span>
+                  <strong>{t.count}</strong>
+                </div>)}
+              </> : <p>{leaderboardFinalized ? "No occurrences this week. No bonus awarded." : "Waiting for the first scored occurrence."}</p>}
+            </section>
+          )}
           {tab === "season" && (
             <p className="muted season-leaderboard-dates">
               {season.label} · {formatDate(season.start)} through {formatDate(season.end)}
@@ -992,10 +1040,14 @@ export default function Game() {
                         <strong>{leaderboardFinalized ? birthdayBonus(weeklyBreakdown.guess, weeklyBreakdown.occurrenceCounts?.[leaderboardBirthdayCategory.id] || 0) : "Pending"}</strong>
                       </div>
                     )}
+                    {weeklyBreakdown.hot && <div className="weekly-breakdown-row">
+                      <strong>🔥 Hot Topic Bonus</strong><span style={{gridColumn:"span 2"}}>{weeklyBreakdown.hot.topic_name}</span>
+                      <strong>{weeklyBreakdown.hot.earned ?? "Pending"}</strong>
+                    </div>}
                     <div className="weekly-breakdown-total">
                       <strong>Weekly score</strong>
                       <strong>{weeklyBreakdown.frozen
-                        ? weeklyBreakdown.frozen.reduce((sum, line) => sum + line.earned, 0)
+                        ? weeklyBreakdown.frozen.reduce((sum, line) => sum + line.earned, 0) + (weeklyBreakdown.hot?.earned || 0)
                         : weeklyBreakdown.picks.reduce((sum, pick) =>
                             sum + pick.points * (weeklyBreakdown.occurrenceCounts?.[pick.category_id] || 0), 0)
                           + (leaderboardFinalized && leaderboardBirthdayCategory

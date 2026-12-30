@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { browserClient } from "../../../lib/supabase";
-import { defaultLockAt, formatDate, FIRST_SEASON_FINALE, SECOND_SEASON_FINALE, hasScheduledPlay, pickingWeek, STUFF_A_BUS_WEEK, weekStart } from "../../../lib/game";
+import { hotTopicWeek, defaultLockAt, formatDate, FIRST_SEASON_FINALE, SECOND_SEASON_FINALE, hasScheduledPlay, pickingWeek, STUFF_A_BUS_WEEK, weekStart } from "../../../lib/game";
 
 type Category = {
   id: string;
@@ -39,7 +39,7 @@ export default function ScoreThisWeek() {
   const seasonFinale = week === FIRST_SEASON_FINALE || week === SECOND_SEASON_FINALE;
   const finaleTitle = week === SECOND_SEASON_FINALE ? "Week 8 and Season Two" : "Week 7 and Season One";
   const seasonBreak = !hasScheduledPlay(week);
-  const bonusLabel = stuffABus ? "Stuff-A-Bus bonus" : "birthday bonus";
+  const bonusLabel = hotTopicWeek(week) ? "Hot Topic Bonus" : stuffABus ? "Stuff-A-Bus bonus" : "birthday bonus";
   const [busTotal, setBusTotal] = useState<number | null>(null);
   const [busDraft, setBusDraft] = useState("");
   const easternDay = new Intl.DateTimeFormat("sv-SE", {
@@ -101,7 +101,7 @@ export default function ScoreThisWeek() {
     setBusTotal(savedBusTotal);
     setBusDraft(savedBusTotal === null ? "" : String(savedBusTotal));
     const nextCategories = ((categoryResult.data || []) as Category[])
-      .filter((category) => !stuffABus || category.scoring_type === "allocation").sort((a, b) =>
+      .filter((category) => (!stuffABus && !hotTopicWeek(week)) || category.scoring_type === "allocation").sort((a, b) =>
       Number(a.scoring_type === "closest_guess") - Number(b.scoring_type === "closest_guess"),
     );
     const nextTotals: Record<string, number> = {};

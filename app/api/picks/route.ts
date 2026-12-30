@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { serverClient } from "../../../lib/server";
-import { hasScheduledPlay, STUFF_A_BUS_WEEK, validPicks } from "../../../lib/game";
+import { hotTopicWeek, hasScheduledPlay, STUFF_A_BUS_WEEK, validPicks } from "../../../lib/game";
 
 export async function POST(req: Request) {
   const db = await serverClient();
@@ -8,12 +8,17 @@ export async function POST(req: Request) {
   if (!user) return NextResponse.json({ error: "Log in first" }, { status: 401 });
 
   try {
-    const { week, picks, birthday_guess, survivor_category } = await req.json();
+    const { week, picks, hot_topic, birthday_guess, survivor_category } = await req.json();
     if (typeof week !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(week) || !Array.isArray(picks)) {
       throw new Error("Invalid lineup");
     }
     if (!hasScheduledPlay(week)) throw new Error("No picks are scheduled for this week");
-    if (!Number.isInteger(birthday_guess) || birthday_guess < 0 || birthday_guess > 500) {
+    const hot = hotTopicWeek(week);
+    if (hot) {
+      if (!hot_topic || !picks.some(p => p.category_id === hot_topic)) {
+        throw new Error("Choose a Hot Topic Bonus pick");
+      }
+    } else if (!Number.isInteger(birthday_guess) || birthday_guess < 0 || birthday_guess > 500) {
       const topic = week === STUFF_A_BUS_WEEK ? "Stuff-A-Bus" : "birthday-wishes";
       throw new Error(`Enter a ${topic} guess between 0 and 500`);
     }
@@ -27,7 +32,9 @@ export async function POST(req: Request) {
     if (!validPicks(picks, (cats || []).map((category) => category.id))) {
       throw new Error("Allocate exactly 100 points, maximum 25 per category");
     }
-    const lineup = { p_week: week, p_picks: picks, p_birthday_guess: birthday_guess };
+    const lineup = { p_week: week, p_picks: picks.map(({ category_id, points }) => ({
+      category_id, points, hot_topic: hot && category_id === hot_topic,
+    })), p_birthday_guess: hot ? null : birthday_guess };
     const { error } = survivor_category === undefined
       ? await db.rpc("submit_lineup", lineup)
       : await db.rpc("submit_lineup_with_survivor", { ...lineup, p_survivor_category: survivor_category });

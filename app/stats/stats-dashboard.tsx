@@ -119,7 +119,16 @@ export default function StatsDashboard({ weeks, topics, uniquePlayers, season }:
         </div>
       </section>
 
-      <section className="panel" aria-labelledby="stats-birthday">
+      {season.start !== FIRST_SEASON.start ? <section className="panel">
+        <h2>🔥 Hot Topic Bonus</h2>
+        {!weeks.length && <p>Winning topics will appear after each week is finalized.</p>}
+        {weeks.map(w => {
+          const high = Math.max(0, ...w.topics.map(t => t.count));
+          return <p key={w.week}><strong>{formatDate(w.week)}</strong> · {high
+            ? w.topics.filter(t => t.count === high).map(t => t.name).join(" / ") + " (" + high + ")"
+            : "No winner"}</p>;
+        })}
+      </section> : <section className="panel" aria-labelledby="stats-birthday">
         <h2 id="stats-birthday">Bob’s Birthday Wishes</h2>
         <p className="muted">Birthday wishes recorded in finalized weeks for the closest-guess bonus.</p>
         {birthdayWeeks.length ? <>
@@ -132,7 +141,7 @@ export default function StatsDashboard({ weeks, topics, uniquePlayers, season }:
             </div>)}
           </div>
         </> : <p className="muted">Birthday wishes will appear here once they are scored in a finalized week.</p>}
-      </section>
+      </section>}
 
       <section className="panel" aria-labelledby="stats-archive">
         <div className="stats-section-heading">

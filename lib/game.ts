@@ -130,6 +130,10 @@ export function validPicks(
     picks.reduce((n, p) => n + p.points, 0) === 100
   );
 }
+export function hotTopicWeek(week: string) {
+  return week >= SECOND_SEASON_START && week <= SECOND_SEASON_FINALE;
+}
+
 export function birthdayBonus(guess: number | null, actual: number) {
   return guess === null ? 0 : Math.max(5, 50 - Math.abs(guess - actual) * 2);
 }

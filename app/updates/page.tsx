@@ -13,6 +13,13 @@ type Release = {
 // Keep newest releases first. Dates reflect releases in America/New_York.
 const releases: Release[] = [
   {
+    date: "2026-12-30",
+    groups: [{ label: "Season Two", items: [
+      "🔥 Hot Topic Bonus replaces the birthday guess this season. Pick the topic you think will happen most often for 50 extra points. Ties count! Follow the race on the weekly leaderboard.",
+      "Choose your Hot Topic separately from your optional Survivor pick. You can even pick a topic you gave zero points.",
+    ] }],
+  },
+  {
     date: "2026-10-22",
     groups: [{ label: "Added", items: [
       "Weekly rivalries begin next week. After Monday's 6 a.m. pick lock, everyone with a complete lineup is paired with another active player. If the number of players is odd, one matchup has three players. Open Rivalries to see yours first and browse everyone else's. Rivalries don't change your leaderboard points.",
