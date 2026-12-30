@@ -79,6 +79,9 @@ function DatePicker({
 export default function Commissioner() {
   const db = browserClient();
   const [allowed, setAllowed] = useState(false),
+    [checkedIds, setCheckedIds] = useState<string[]>([]),
+    [restoring, setRestoring] = useState(false),
+    [restoreMsg, setRestoreMsg] = useState(""),
     [removed, setRemoved] = useState<Category[]>([]),
     [categories, setCategories] = useState<Category[]>([]),
     [week, setWeek] = useState(pickingWeek(new Date())),
@@ -180,7 +183,7 @@ export default function Commissioner() {
       .from("categories")
       .update({ name, lineup_subtitle: item.lineup_subtitle.trim() })
       .eq("id", item.id);
-    setTopicMsg(error?.code === "23505" ? "That name is already in use. Check the lineup and Removed topics." : error ? error.message : "Weekly lineup topic saved.");
+    setTopicMsg(error?.code === "23505" ? "That name is already in use. Check the lineup and Restore Topic." : error ? error.message : "Weekly lineup topic saved.");
     if (!error) load();
   }
   const matchingRemoved = removed.find(item =>
@@ -188,26 +191,32 @@ export default function Commissioner() {
   );
   const nextOrder = Math.max(0, ...categories.map(item => item.display_order)) + 10;
 
-  async function restoreTopic(item: Category) {
-    if (addingTopic || removingTopic) return;
-    setAddingTopic(true);
+  const selected = removed.filter(item => checkedIds.includes(item.id));
+  async function restoreSelected() {
+    if (!selected.length || restoring || addingTopic || removingTopic) return;
+    setRestoring(true);
+    setRestoreMsg("");
     setTopicMsg("");
-    const { data, error } = await db.from("categories")
-      .update({ active: true, display_order: nextOrder })
-      .eq("id", item.id).eq("active", false).eq("scoring_type", "allocation")
-      .select("id").maybeSingle();
-    if (error) {
-      setTopicMsg(error.message);
-    } else {
-      if (matchingRemoved?.id === item.id) {
-        setNewTopicName("");
-        setNewTopicSubtitle("");
+    const failed: string[] = [];
+    let count = 0;
+    try {
+      for (const item of selected) {
+        const { data, error } = await db.from("categories")
+          .update({ active: true, display_order: nextOrder + count * 10 })
+          .eq("id", item.id).eq("active", false).eq("scoring_type", "allocation")
+          .select("id").maybeSingle();
+        if (error || !data) failed.push(item.id);
+        else count++;
       }
-      setTopicMsg(data ? `“${item.name}” restored at the end of the lineup.` :
-        "This topic is no longer available to restore.");
+      setCheckedIds(failed);
       await load();
+      setRestoreMsg(`Restored ${count} of ${selected.length} selected topics.` +
+        (failed.length ? " Check the list and retry any remaining selections." : ""));
+    } catch {
+      setRestoreMsg("Could not confirm all changes. Refresh to check the lineup before retrying.");
+    } finally {
+      setRestoring(false);
     }
-    setAddingTopic(false);
   }
 
   async function addTopic() {
@@ -216,7 +225,10 @@ export default function Commissioner() {
       setTopicMsg("Topic name is required.");
       return;
     }
-    if (matchingRemoved) return restoreTopic(matchingRemoved);
+    if (matchingRemoved) {
+      setTopicMsg("Select this topic in Restore Topic below.");
+      return;
+    }
     if (categories.some(item => item.name.trim().toLowerCase() === name.toLowerCase())) {
       setTopicMsg("That topic is already in the lineup.");
       return;
@@ -233,7 +245,7 @@ export default function Commissioner() {
     });
     setAddingTopic(false);
     if (error) {
-      setTopicMsg(error.code === "23505" ? "That name is already in use. Check the lineup and Removed topics." : error.message);
+      setTopicMsg(error.code === "23505" ? "That name is already in use. Check the lineup and Restore Topic." : error.message);
       return;
     }
     setNewTopicName("");
@@ -352,28 +364,42 @@ export default function Commissioner() {
             />
           </label>
           <button
-            disabled={addingTopic || Boolean(removingTopic) || !newTopicName.trim()}
+            disabled={restoring || addingTopic || Boolean(removingTopic) || Boolean(matchingRemoved) || !newTopicName.trim()}
             onClick={addTopic}
           >
-            {addingTopic ? "Working…" : matchingRemoved ? "Restore topic" : "Add topic"}
+            {addingTopic ? "Working…" : "Add topic"}
           </button>
         </div>
-        {matchingRemoved && <p>This topic was removed. Restoring it keeps its original subtitle. You can edit it afterward.</p>}
+        {matchingRemoved && <p>This topic was removed. Select it in <a href="#restore-topic">Restore Topic</a> below.</p>}
         {topicMsg && <p role="status">{topicMsg}</p>}
-        {removed.length > 0 && (
-          <details className="topic-editor">
-            <summary style={{ cursor: "pointer" }}><strong>Removed topics ({removed.length})</strong></summary>
-            <p>Restore a topic at the end of the lineup with its original subtitle. Past scores stay the same.</p>
-            {removed.map(item => (
-              <div className="topic-editor" key={item.id}>
-                <strong>{item.name}</strong>
-                {item.lineup_subtitle && <p>{item.lineup_subtitle}</p>}
-                <button type="button" disabled={addingTopic || Boolean(removingTopic)}
-                  onClick={() => void restoreTopic(item)}>Restore topic</button>
-              </div>
-            ))}
-          </details>
-        )}
+        <section className="topic-editor" id="restore-topic" aria-labelledby="restore-heading">
+          <h3 id="restore-heading">Restore Topic</h3>
+          {removed.length ? (
+            <>
+              <p className="muted">Check the topics you want to add back to the end of the lineup. Original subtitles and past scores stay the same.</p>
+              {removed.map(item => (
+                <label key={item.id} style={{display:"flex", alignItems:"flex-start", gap:12, cursor:"pointer", padding:"8px 0"}}>
+                  <input type="checkbox" style={{width:20, height:20, flexShrink:0, margin:0}}
+                    disabled={restoring}
+                    checked={checkedIds.includes(item.id)}
+                    onChange={event => {
+                      const checked = event.target.checked;
+                      setRestoreMsg("");
+                      setCheckedIds(ids => checked ? [...ids, item.id] : ids.filter(id => id !== item.id));
+                    }}
+                  />
+                  <span>{item.name}</span>
+                </label>
+              ))}
+              <button type="button" onClick={restoreSelected}
+                disabled={!selected.length || restoring || addingTopic || Boolean(removingTopic)}>
+                {restoring ? "Restoring…" : `Restore Selected (${selected.length})`}
+              </button>
+            </>
+          ) : <p>No removed topics to restore.</p>}
+          {restoreMsg && <p role="status">{restoreMsg}</p>}
+        </section>
+        <h3>Active topics</h3>
         {categories.map((item, index) => (
           <div className="topic-editor" key={item.id}>
             <label>
@@ -396,13 +422,13 @@ export default function Commissioner() {
             </label>
             <div className="topic-actions">
               <button
-                disabled={index === 0 || Boolean(removingTopic)}
+                disabled={index === 0 || restoring || Boolean(removingTopic)}
                 onClick={() => moveTopic(index, -1)}
               >
                 ↑ Move up
               </button>
               <button
-                disabled={index === categories.length - 1 || Boolean(removingTopic)}
+                disabled={index === categories.length - 1 || restoring || Boolean(removingTopic)}
                 onClick={() => moveTopic(index, 1)}
               >
                 ↓ Move down
@@ -410,7 +436,7 @@ export default function Commissioner() {
               <button
                 type="button"
                 className="remove-topic-button"
-                disabled={Boolean(removingTopic) || item.scoring_type !== "allocation" || pointTopicCount <= 4}
+                disabled={restoring || Boolean(removingTopic) || item.scoring_type !== "allocation" || pointTopicCount <= 4}
                 title={item.scoring_type !== "allocation"
                   ? "The birthday bonus is a built-in rule"
                   : pointTopicCount <= 4
@@ -420,7 +446,7 @@ export default function Commissioner() {
               >
                 {removingTopic === item.id ? "Removing…" : "Remove topic"}
               </button>
-              <button disabled={Boolean(removingTopic)} onClick={() => saveTopic(item)}>Save topic</button>
+              <button disabled={restoring || Boolean(removingTopic)} onClick={() => saveTopic(item)}>Save topic</button>
             </div>
             {item.scoring_type !== "allocation" && (
               <p className="muted">The birthday bonus is a built-in game rule and cannot be removed here.</p>
