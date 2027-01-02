@@ -3,6 +3,22 @@
 import { useEffect, useState } from "react";
 import { browserClient } from "../../../lib/supabase";
 
+import { ZONE, defaultLockAt, formatDate, hasScheduledPlay, weekStart } from "../../../lib/game";
+
+function upcomingWeek(now: Date) {
+  const day = new Intl.DateTimeFormat("en-US", { timeZone: ZONE, weekday: "short" }).format(now);
+  const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: ZONE, hour: "2-digit", hourCycle: "h23" }).format(now));
+  const monday = new Date(weekStart(now) + "T12:00:00Z");
+  if (day === "Sat" || day === "Sun" || (day === "Fri" && hour >= 17)) {
+    monday.setUTCDate(monday.getUTCDate() + 7);
+  } else if (day !== "Mon") {
+    return null;
+  }
+  const week = monday.toISOString().slice(0, 10);
+  return hasScheduledPlay(week) ? week : null;
+}
+
+type Tracker = { week: string; lock: string; ids: Set<string> };
 type ManagedUser = { id: string; email: string; username: string; created_at: string; is_commissioner: boolean };
 
 function formatSignupDate(iso: string) {
@@ -19,26 +35,75 @@ export default function CommissionerUsersPage() {
   const [deleting, setDeleting] = useState<string | null>(null);
   const [changingRole, setChangingRole] = useState<string | null>(null);
 
-  async function loadUsers() {
-    const db = browserClient();
-    const { data: { user } } = await db.auth.getUser();
-    setCurrentUserId(user?.id || null);
-    const { data, error } = await db.rpc("admin_list_users");
-    if (error) {
-      setExcludedUserIds(null);
-      setMessage("You must be an authorized commissioner to view users.");
-      return;
-    }
-    setUsers((data || []) as ManagedUser[]);
-    const { data: excluded, error: excludedError } = await db
-      .from("profiles")
-      .select("id")
-      .eq("hide_from_leaderboards", true);
-    setExcludedUserIds(excludedError ? null : new Set((excluded || []).map((profile) => profile.id)));
-    setMessage(excludedError ? "Could not load the user total. Refresh to try again." : "");
-  }
+  const [tracker, setTracker] = useState<Tracker | null>(null);
+  const [filter, setFilter] = useState("all");
+  const [status, setStatus] = useState("");
 
-  useEffect(() => { loadUsers(); }, []);
+  useEffect(() => {
+    let disposed = false;
+    let busy = false;
+    async function loadUsers() {
+      if (busy || document.hidden) return;
+      busy = true;
+      try {
+        const db = browserClient();
+        const { data: { user } } = await db.auth.getUser();
+        const { data, error } = await db.rpc("admin_list_users");
+        if (disposed) return;
+        if (error || !user) {
+          setUsers([]);
+          setTracker(null);
+          setExcludedUserIds(null);
+          setMessage("You must be an authorized commissioner to view users.");
+          return;
+        }
+        setCurrentUserId(user.id);
+        setUsers((data || []) as ManagedUser[]);
+        setMessage(previous => previous === "Loading users…" || previous === "Could not load users." || previous.startsWith("You must") ? "" : previous);
+        const { data: excluded, error: excludedError } = await db.from("profiles")
+          .select("id").eq("hide_from_leaderboards", true);
+        if (disposed) return;
+        setExcludedUserIds(excludedError ? null : new Set((excluded || []).map(profile => profile.id)));
+        if (excludedError) throw excludedError;
+
+        const week = upcomingWeek(new Date());
+        if (week) {
+          const { data: schedule, error: scheduleError } = await db.from("weeks")
+            .select("lock_at").eq("id", week).maybeSingle();
+          if (scheduleError) throw scheduleError;
+          const lock = schedule?.lock_at ?? defaultLockAt(week);
+          if (Date.now() < Date.parse(lock)) {
+            const { data: lineups, error: lineupError } = await db.from("weekly_lineup_status")
+              .select("user_id").eq("week_id", week).eq("allocated_points", 100);
+            if (lineupError) throw lineupError;
+            if (disposed) return;
+            setTracker({ week, lock, ids: new Set((lineups || []).map(row => row.user_id)) });
+            setStatus("");
+            return;
+          }
+        }
+        if (disposed) return;
+        setTracker(null);
+        setFilter("all");
+        setStatus("Upcoming picks appear Friday at 5 PM ET during the season and stay visible until lock.");
+      } catch {
+        if (disposed) return;
+        setTracker(null);
+        setStatus("Could not refresh participation. Retrying in one minute.");
+        setMessage(previous => previous === "Loading users…" ? "Could not load users." : previous);
+      } finally {
+        busy = false;
+      }
+    }
+    loadUsers();
+    const timer = window.setInterval(loadUsers, 60000);
+    document.addEventListener("visibilitychange", loadUsers);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", loadUsers);
+    };
+  }, []);
 
   async function deleteUser(user: ManagedUser) {
     if (!window.confirm(`Permanently delete ${user.username} (${user.email}) and all of their picks and scores? This cannot be undone.`)) return;
@@ -92,18 +157,43 @@ export default function CommissionerUsersPage() {
     ? null
     : users.filter((user) => !excludedUserIds.has(user.id)).length;
 
+  const players = users.filter(user => !excludedUserIds?.has(user.id));
+  const submitted = players.filter(user => tracker?.ids.has(user.id));
+  const visible = !tracker || filter === "all" ? users
+    : filter === "submitted" ? submitted : players.filter(user => !tracker.ids.has(user.id));
+
   return (
     <>
       <h1>Registered users</h1>
       <p><strong>Total users: {totalUsers ?? "—"}</strong> <span className="muted">(excluding test accounts)</span></p>
       <p className="muted">View everyone who has signed up for Mooberball. Times are shown in Pittsburgh time.</p>
+      {tracker ? (
+        <section className="panel" style={{ marginBottom: 16 }}>
+          <h2>Upcoming picks · Week of {formatDate(tracker.week)}</h2>
+          <p aria-live="polite"><strong style={{ color: "#ffca05", fontSize: "1.4rem" }}>
+            {submitted.length} {submitted.length === 1 ? "player" : "players"} set to play
+          </strong> · {players.length - submitted.length} pending</p>
+          <p className="muted">Picks lock {formatSignupDate(tracker.lock)}. Counts exclude test accounts. Updates every minute.</p>
+          <label>Show
+            <select value={filter} onChange={event => setFilter(event.target.value)}>
+              <option value="all">All users</option>
+              <option value="submitted">Submitted ({submitted.length})</option>
+              <option value="pending">Pending ({players.length - submitted.length})</option>
+            </select>
+          </label>
+        </section>
+      ) : status && <p className="muted">{status}</p>}
       <div className="panel" style={{ overflowX: "auto" }}>
         <table>
-          <thead><tr><th>Username</th><th>Email</th><th>Signed up</th><th>Commissioner access</th><th>Action</th></tr></thead>
+          <thead><tr><th>Username</th>{tracker && <th>Picks</th>}<th>Email</th><th>Signed up</th><th>Commissioner access</th><th>Action</th></tr></thead>
           <tbody>
-            {users.map((user) => (
+            {visible.map((user) => (
               <tr key={user.id}>
-                <td>{user.username}</td><td>{user.email}</td><td>{formatSignupDate(user.created_at)}</td>
+                <td>{user.username}</td>
+                {tracker && <td>{excludedUserIds?.has(user.id) ? "Test account"
+                  : tracker.ids.has(user.id) ? <strong style={{ color: "#65e69b" }}>Submitted</strong>
+                  : <span className="muted">Pending</span>}</td>}
+                <td>{user.email}</td><td>{formatSignupDate(user.created_at)}</td>
                 <td>
                   <span>{user.is_commissioner ? "Commissioner" : "Player"}</span>{" "}
                   <button
@@ -119,7 +209,7 @@ export default function CommissionerUsersPage() {
             ))}
           </tbody>
         </table>
-        {!users.length && !message && <p>No users have signed up yet.</p>}
+        {!visible.length && !message && <p>{users.length ? "No players match this filter." : "No users have signed up yet."}</p>}
         {message && <p aria-live="polite">{message}</p>}
       </div>
       <p className="muted">Commissioner accounts cannot be deleted from this page. You cannot remove your own commissioner access.</p>
